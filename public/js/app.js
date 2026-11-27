@@ -105,7 +105,7 @@ async function boot() {
 function showStory(lines, done) {
   const app = setScreen();
   const who = [...new Set(lines.map(l => l.who))];
-  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji), h('i', {class: 'shadow'})); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => a.firstChild.remove(); i.onerror = () => i.remove(); a.prepend(i); } return a; });
+  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji), h('i', {class: 'shadow'})); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => { const e = a.querySelector('em'); if (e) e.remove(); }; i.onerror = () => i.remove(); a.prepend(i); } return a; });
   const nm = h('div', {class: 'nm'}), tx = h('div', {class: 'tx'});
   const dlg = h('div', {class: 'dlg', onclick: next}, nm, tx, h('div', {class: 'nx'}, '▼ 點一下繼續'));
   // 工作室場景（還沒有 Gemini 背景圖時，用程式畫的布景）

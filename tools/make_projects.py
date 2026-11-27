@@ -58,7 +58,24 @@ class P:
         self.bcasts[bid] = name
         return [name, bid]
 
+    def costume_png(self, name, path):
+        data = open(path, 'rb').read()
+        md5 = hashlib.md5(data).hexdigest()
+        self.assets[md5 + '.png'] = data
+        from PIL import Image
+        w, h = Image.open(path).size
+        return {'assetId': md5, 'name': name, 'md5ext': md5 + '.png', 'dataFormat': 'png', 'rotationCenterX': w / 4,
+                'rotationCenterY': h / 4, 'bitmapResolution': 2}
+
     def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None):
+        png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', art + '.png')
+        if os.path.exists(png):
+            c = self.costume_png(label or art, png)
+            self.sprites.append({'isStage': False, 'name': name, 'variables': local_vars or {}, 'lists': {}, 'broadcasts': {},
+                                 'blocks': blocks.d if blocks else {}, 'comments': {}, 'currentCostume': 0, 'costumes': [c],
+                                 'sounds': [], 'volume': 100, 'layerOrder': len(self.sprites) + 1, 'visible': visible, 'x': x,
+                                 'y': y, 'size': 100, 'direction': 90, 'draggable': False, 'rotationStyle': 'all around'})
+            return
         cx, cy = SIZE[art]
         self.sprites.append({'isStage': False, 'name': name, 'variables': local_vars or {}, 'lists': {}, 'broadcasts': {},
                              'blocks': blocks.d if blocks else {}, 'comments': {}, 'currentCostume': 0,
@@ -118,8 +135,10 @@ class B:
             self.d[a]['next'] = b
             self.d[b]['parent'] = a
         top = self.d[ids[0]]
-        top.update(topLevel=True, x=30, y=self.y)
-        self.y += 60 + 48 * len(ids)
+        # 每一串積木放在不同欄，避免重疊
+        self.col = getattr(self, 'col', 0)
+        top.update(topLevel=True, x=30 + 420 * self.col, y=30)
+        self.col += 1
         return ids[0]
 
     # ----- 常用積木 -----
@@ -259,7 +278,7 @@ KNOWN = set()
 if __name__ == '__main__':
     _w = P.write
     def w(self, fname):
-        KNOWN.update(k.split('.')[0] for k in self.assets)
+        pass
         _w(self, fname)
     P.write = w
     u1()

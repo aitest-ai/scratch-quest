@@ -294,7 +294,6 @@ export const UNITS = [
           {t: '開始時分數歸零', ok: S => S.has('data_setvariableto'), hint: '綠旗→變數 分數 設為 0。'},
           {t: '每隔一段時間自動加分', ok: S => S.inLoopWith('control_wait', 'data_changevariableby'), hint: '重複無限次裡面：等待 1 秒、變數 分數 改變 1。'}
         ],
-        trial: {ms: 3300, t: '試跑：分數會自己一直增加', ok: T => (T.vars['分數'] || 0) >= 2, hint: '跑了 3 秒，分數還不到 2。檢查等待和加分有沒有放在「重複無限次」裡面。'},
         done: '計時器完成！現在可以比賽誰撐得久了。'},
       {id: 'u3l6', title: 'GAME OVER 畫面', type: 'code', who: 'boss', start: 'u3_l6', unitProject: true,
         ask: '直接停掉有點突然。我們學一招「廣播」：撞到時發出訊息，舞台收到就換成 GAME OVER 背景。',
