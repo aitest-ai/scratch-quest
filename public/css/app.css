@@ -57,12 +57,51 @@ body.inbench #foot{display:none}
 
 /* ---------- 開場故事（2D 動畫） ---------- */
 .story{background-image:url(/img/bg/studio.webp),linear-gradient(180deg,#ffd9a8,#ffb27a)}
-.story .actors{position:absolute;left:0;right:0;bottom:170px;display:flex;justify-content:center;gap:8vw;align-items:flex-end}
-.actor{width:min(260px,28vw);aspect-ratio:3/4;display:flex;align-items:flex-end;justify-content:center;transition:transform .4s,filter .4s,opacity .4s;filter:brightness(.75) saturate(.8);transform:scale(.92)}
-.actor.on{filter:none;transform:scale(1)}
-.actor em{font-style:normal;font-size:min(160px,16vw);line-height:1}
-.actor img{width:100%;height:100%;object-fit:contain;object-position:bottom}
-.actor.enter{animation:slideinR .5s ease-out}
+.story .actors{position:absolute;left:0;right:0;bottom:190px;display:flex;justify-content:center;gap:10vw;align-items:flex-end;z-index:2}
+.actor{position:relative;width:min(260px,28vw);aspect-ratio:3/4;display:flex;align-items:flex-end;justify-content:center;transition:filter .4s,opacity .4s;filter:brightness(.7) saturate(.7);opacity:0}
+.actor.seen{opacity:1}
+.actor.on{filter:none}
+.actor em{font-style:normal;font-size:min(170px,17vw);line-height:1;position:relative;z-index:1;animation:breathe 2.4s ease-in-out infinite}
+.actor img{width:100%;height:100%;object-fit:contain;object-position:bottom;position:relative;z-index:1;animation:breathe 2.4s ease-in-out infinite;transform-origin:bottom}
+.actor .shadow{position:absolute;bottom:-8px;left:20%;right:20%;height:18px;border-radius:50%;background:rgba(80,40,0,.22)}
+.actor.in-kaka{animation:dropin .8s cubic-bezier(.3,1.6,.5,1)}
+.actor.enter:not(.in-kaka){animation:walkin .8s ease-out}
+.actor.hop em,.actor.hop img{animation:hop .45s ease-out,breathe 2.4s ease-in-out .45s infinite}
+@keyframes breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.025)}}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-22px)}}
+@keyframes dropin{0%{transform:translateY(-70vh) rotate(-20deg)}70%{transform:translateY(0) rotate(4deg)}100%{transform:none}}
+@keyframes walkin{0%{transform:translateX(40vw)}80%{transform:translateX(-10px)}100%{transform:none}}
+/* 程式畫的工作室布景 */
+.set{position:absolute;inset:0;overflow:hidden}
+.set .win{position:absolute;left:8%;top:10%;width:22%;height:30%;border-radius:14px;background:linear-gradient(#7ec8ff,#c9ecff);border:10px solid #fff3dc;box-shadow:0 6px 0 rgba(120,70,20,.15)}
+.set .poster{position:absolute;width:7vw;height:9vw;max-width:110px;max-height:140px;background:#fff;border-radius:10px;box-shadow:0 4px 0 rgba(120,70,20,.15);display:flex;align-items:center;justify-content:center;font-size:min(4vw,56px);transform:rotate(-4deg)}
+.set .p1{left:36%;top:12%}.set .p2{left:46%;top:16%;transform:rotate(5deg)}.set .p3{left:56%;top:11%;transform:rotate(-2deg)}
+.set .floor{position:absolute;left:0;right:0;bottom:0;height:34%;background:repeating-linear-gradient(90deg,#e7b787 0 120px,#dcaa79 120px 240px);border-top:8px solid #c88f5c}
+.set .desk{position:absolute;bottom:30%;width:16%;height:12%;background:#9b6a43;border-radius:8px 8px 0 0;z-index:1}
+.set .desk .mon{position:absolute;left:25%;bottom:100%;width:50%;height:120%;background:#3a3f55;border:6px solid #2a2d3d;border-radius:8px;box-shadow:inset 0 0 0 4px #5bb8ff}
+.set .d1{left:6%}.set .d2{left:24%}
+.set .arcade{position:absolute;right:7%;bottom:30%;width:11%;height:44%;background:linear-gradient(#ff6b9d,#c43f78);border-radius:18px 18px 4px 4px;z-index:1;box-shadow:0 8px 0 rgba(0,0,0,.12)}
+.set .arcade .scr{position:absolute;left:14%;right:14%;top:14%;height:34%;background:#141a3a;border-radius:8px;animation:scr 1.2s steps(2) infinite}
+@keyframes scr{50%{background:#2a3570}}
+.spark{position:absolute;width:10px;height:10px;background:#fff;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:twinkle 3s ease-in-out infinite;opacity:0}
+@keyframes twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.9;transform:scale(1.2)}}
+/* 開場：被卡帶吸進去 */
+.intro2{position:fixed;inset:0;background:radial-gradient(circle at 50% 50%,#2b2247,#0d0a1c);display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;z-index:20}
+.intro2 .cart{position:relative;width:150px;height:180px;background:linear-gradient(#5b8def,#3c64c4);border:5px solid #23408f;border-radius:14px 14px 6px 6px;box-shadow:0 0 40px 10px rgba(255,210,63,.55);animation:glow 1s ease-in-out infinite alternate;z-index:2}
+.intro2 .cart b{position:absolute;left:18px;right:18px;top:18px;height:70px;border-radius:8px;background:#ffe9a8;color:#ff8a3d;font-size:44px;display:flex;align-items:center;justify-content:center}
+.intro2 .cart span{position:absolute;left:30px;right:30px;bottom:18px;height:26px;background:repeating-linear-gradient(90deg,#ffd23f 0 8px,transparent 8px 14px)}
+@keyframes glow{to{box-shadow:0 0 80px 30px rgba(255,210,63,.85)}}
+.intro2 .itx{color:#fff;font-size:26px;margin-top:40px;z-index:2;text-shadow:0 2px 8px #000}
+.intro2 .swirl{position:absolute;width:140vmax;height:140vmax;opacity:0;transition:opacity .6s}
+.intro2 .swirl i{position:absolute;inset:0;border-radius:50%;border:4vmax solid transparent;border-top-color:rgba(255,200,61,.5);border-left-color:rgba(91,184,255,.4);animation:spin 1.2s linear infinite}
+.intro2 .swirl i:nth-child(2){inset:12%;border-top-color:rgba(255,107,157,.5)}
+.intro2 .swirl i:nth-child(3){inset:25%;border-top-color:rgba(76,195,138,.5)}
+.intro2 .swirl i:nth-child(4){inset:38%;border-top-color:rgba(255,255,255,.5)}
+.intro2.pull .swirl{opacity:1}
+.intro2.pull .cart{animation:glow .2s infinite alternate,suck 1.6s ease-in forwards}
+@keyframes suck{to{transform:scale(6) rotate(360deg)}}
+.intro2 .flash{position:absolute;inset:0;background:#fff;opacity:0;transition:opacity .5s;z-index:5}
+.intro2.white .flash{opacity:1}
 .dlg{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(900px,94vw);background:rgba(255,253,248,.97);border:4px solid #fff;border-radius:22px;box-shadow:0 8px 30px rgba(60,30,0,.25);padding:16px 22px 18px;min-height:130px;cursor:pointer}
 .dlg .nm{display:inline-block;background:var(--main);color:#fff;font-weight:700;border-radius:99px;padding:2px 14px;margin-top:-34px;margin-bottom:6px;box-shadow:0 3px 0 var(--main2)}
 .dlg .tx{font-size:21px;min-height:2.6em}

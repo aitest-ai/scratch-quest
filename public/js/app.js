@@ -105,20 +105,33 @@ async function boot() {
 function showStory(lines, done) {
   const app = setScreen();
   const who = [...new Set(lines.map(l => l.who))];
-  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji)); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => a.firstChild.remove(); i.onerror = () => i.remove(); a.append(i); } return a; });
+  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji), h('i', {class: 'shadow'})); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => a.firstChild.remove(); i.onerror = () => i.remove(); a.prepend(i); } return a; });
   const nm = h('div', {class: 'nm'}), tx = h('div', {class: 'tx'});
   const dlg = h('div', {class: 'dlg', onclick: next}, nm, tx, h('div', {class: 'nx'}, '▼ 點一下繼續'));
-  app.append(h('div', {class: 'scene story'}, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => done()}, '跳過 ⏭')));
-  let i = -1, typing = null, full = '';
+  // 工作室場景（還沒有 Gemini 背景圖時，用程式畫的布景）
+  const sparks = Array.from({length: 18}, (_, k) => h('i', {class: 'spark', style: `left:${Math.random() * 100}%;top:${Math.random() * 60}%;animation-delay:${(k * 0.37) % 3}s`}));
+  const set = h('div', {class: 'set'}, h('div', {class: 'win'}), h('div', {class: 'poster p1'}, '🍎'), h('div', {class: 'poster p2'}, '☄️'), h('div', {class: 'poster p3'}, '⭐'),
+    h('div', {class: 'desk d1'}, h('i', {class: 'mon'})), h('div', {class: 'desk d2'}, h('i', {class: 'mon'})), h('div', {class: 'arcade'}, h('i', {class: 'scr'})), h('div', {class: 'floor'}), sparks);
+  { const bg = new Image(); bg.onload = () => set.remove(); bg.src = '/img/bg/studio.webp'; }
+  const story = h('div', {class: 'scene story'}, set, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過 ⏭'));
+  // 開場：電腦教室裡的舊卡帶發光，把人吸進去
+  const intro = h('div', {class: 'intro2'}, h('div', {class: 'swirl'}, [1, 2, 3, 4].map(k => h('i', {style: `animation-delay:${k * -0.3}s`}))),
+    h('div', {class: 'cart'}, h('b', {}, '★'), h('span', {})), h('div', {class: 'itx'}, '咦？這片舊卡帶……在發光？'), h('div', {class: 'flash'}),
+    h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過 ⏭'));
+  app.append(intro);
+  let i = -1, typing = null, full = '', ended = false;
+  const T = [setTimeout(() => intro.classList.add('pull'), 1800), setTimeout(() => { intro.querySelector('.itx').textContent = '哇啊啊啊——！'; }, 1900),
+    setTimeout(() => intro.classList.add('white'), 3300), setTimeout(() => { intro.remove(); app.append(story); setTimeout(next, 500); }, 3900)];
+  function finish() { if (ended) return; ended = true; T.forEach(clearTimeout); clearInterval(typing); done(); }
   function next() {
     if (typing) { clearInterval(typing); typing = null; tx.textContent = full; return; }
-    i++; if (i >= lines.length) return done();
+    i++; if (i >= lines.length) return finish();
     const l = lines[i]; full = fill(l.t); nm.textContent = CAST[l.who].name; tx.textContent = '';
-    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen'); a.classList.toggle('on', on); });
+    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen', 'in-' + a.dataset.w); a.classList.toggle('on', on); if (on) { a.classList.remove('hop'); void a.offsetWidth; a.classList.add('hop'); } });
     let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 35);
   }
-  next();
 }
+const replayOpening = () => showStory(OPENING, showMap);
 
 /* ================= 工作室大廳（單元地圖） ================= */
 const ROOM_COLOR = {u1: ['#ffd08a', '#ff9e6b'], u2: ['#bfe9a8', '#5fc48a'], u3: ['#9fb2ff', '#4b3f9e'], u4: ['#ffc2dc', '#c86fd1']};
@@ -127,7 +140,7 @@ function showMap() {
   const app = setScreen();
   const nx = nextLevel();
   app.append(h('div', {class: 'hall'},
-    h('div', {class: 'top'}, h('span', {class: 'brand'}, '⭐ ' + STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, '⭐ ' + STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, '🎬 重看開場'), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
     h('div', {class: 'hallin'},
       h('div', {class: 'guide'}, av('kaka', 'bob'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
         nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始 ▶'))
