@@ -3,7 +3,7 @@ const ed = {vm: null, ready: null, host: null};
 export const editor = ed;
 
 // 起始作品裡的造型名稱；學生新增或畫過的造型，用來判斷「有沒有換上自己的美術」
-const STARTER_NAMES = new Set(['kaka', 'star', 'basket', '蘋果', 'apple', 'bomb', 'ship', 'meteor', 'back_room', 'back_sky', 'back_space', 'back_over']);
+const STARTER_NAMES = new Set(['kaka', 'star', 'basket', '蘋果', '香蕉', '葡萄', '炸彈', 'apple', 'bomb', 'ship', 'meteor', 'back_room', 'back_sky', 'back_space', 'back_over']);
 // 載入起始作品時記下每個造型原本的編號；之後編號變了，代表學生改畫過
 let seenIds = {}; try { seenIds = JSON.parse(localStorage.getItem('sq-art') || '{}'); } catch (e) { seenIds = {}; }
 function rememberStarter() {

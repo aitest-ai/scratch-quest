@@ -56,8 +56,8 @@ body.inbench #foot{display:none}
 
 /* ---------- 開場故事（2D 動畫） ---------- */
 .story{background-image:url(/img/bg/studio.webp),linear-gradient(180deg,#ffd9a8,#ffb27a)}
-.story .actors{position:absolute;left:0;right:0;bottom:190px;display:flex;justify-content:center;gap:10vw;align-items:flex-end;z-index:2}
-.actor{position:relative;width:min(260px,28vw);aspect-ratio:3/4;display:flex;align-items:flex-end;justify-content:center;transition:filter .4s,opacity .4s;filter:brightness(.7) saturate(.7);opacity:0}
+.story .actors{position:absolute;left:0;right:0;bottom:190px;display:flex;justify-content:center;gap:5vw;align-items:flex-end;z-index:2}
+.actor{position:relative;width:min(250px,22vw);aspect-ratio:3/4;display:flex;align-items:flex-end;justify-content:center;transition:filter .4s,opacity .4s;filter:brightness(.7) saturate(.7);opacity:0}
 .actor.seen{opacity:1}
 .actor.on{filter:none}
 .actor img{width:100%;height:100%;object-fit:contain;object-position:bottom;position:relative;z-index:1;transform-origin:50% 100%;transition:transform .3s;animation:breathe 2.6s ease-in-out infinite}
@@ -74,7 +74,7 @@ body.inbench #foot{display:none}
 .intro2 .cart b{position:absolute;left:18px;right:18px;top:18px;height:70px;border-radius:8px;background:#ffe9a8;color:#ff8a3d;font-size:44px;display:flex;align-items:center;justify-content:center}
 .intro2 .cart span{position:absolute;left:30px;right:30px;bottom:18px;height:26px;background:repeating-linear-gradient(90deg,#ffd23f 0 8px,transparent 8px 14px)}
 @keyframes glow{to{box-shadow:0 0 80px 30px rgba(255,210,63,.85)}}
-.intro2 .itx{color:#fff;font-size:26px;margin-top:40px;z-index:2;text-shadow:0 2px 8px #000}
+.intro2 .itx{color:#fff;font-size:26px;margin-top:40px;z-index:6;text-shadow:0 2px 8px #000;background:rgba(20,14,40,.6);padding:6px 22px;border-radius:99px}
 .intro2 .swirl{position:absolute;width:140vmax;height:140vmax;opacity:0;transition:opacity .6s}
 .intro2 .swirl i{position:absolute;inset:0;border-radius:50%;border:4vmax solid transparent;border-top-color:rgba(255,200,61,.5);border-left-color:rgba(91,184,255,.4);animation:spin 1.2s linear infinite}
 .intro2 .swirl i:nth-child(2){inset:12%;border-top-color:rgba(255,107,157,.5)}
@@ -261,3 +261,21 @@ body.inbench{overflow:hidden}
 .ck .m.ok{background:var(--leaf);border-color:#2e9466}.ck .m.no{background:var(--pink);border-color:#c94a77}
 .mod .m{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--leaf);color:#fff;font-size:13px;align-items:center;justify-content:center;margin-left:6px}
 .intro2 .cart b{background:#ffe9a8}
+
+.av.xs{width:30px;height:30px;border-width:2px;box-shadow:none;vertical-align:middle;margin-right:6px}
+.top .chip.me{border:0;color:#fff;display:inline-flex;align-items:center;padding:2px 12px 2px 4px}
+.room .pic .badge{position:absolute;left:12px;bottom:8px;width:70px;height:70px;z-index:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.25));animation:popin .5s both}
+.bigstars{position:relative}
+.bigstars .burst{position:absolute;left:50%;top:50%;width:220px;height:220px;transform:translate(-50%,-50%);opacity:.9;z-index:-1;animation:popin .6s both}
+.bigstars span{position:relative}
+.gotbadge{display:flex;align-items:center;gap:12px;justify-content:center;background:#fff6dc;border-radius:16px;padding:8px 12px;margin:8px 0;animation:popin .5s .6s both}
+.gotbadge img{width:76px;height:76px}
+.bug{display:flex;gap:10px;align-items:center}
+.lookbox{width:min(560px,94vw)}
+.looks{display:flex;gap:18px;justify-content:center;margin:14px 0}
+.look{position:relative;background:#fff8ec;border:3px solid var(--line);border-radius:20px;padding:12px 12px 8px;width:200px;display:flex;flex-direction:column;align-items:center;transition:transform .15s,border-color .15s}
+.look:hover{transform:translateY(-3px);border-color:var(--main)}
+.look img{width:150px;height:200px;object-fit:contain;object-position:bottom;position:relative;z-index:1}
+.look .shadow{position:absolute;top:196px;left:30%;right:30%;height:12px;border-radius:50%;background:rgba(80,40,0,.2)}
+.look b{margin-top:8px}
+.bigstars{isolation:isolate}

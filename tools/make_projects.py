@@ -36,7 +36,9 @@ class P:
     def __init__(self, backs):
         self.assets, self.sprites, self.svars, self.monitors, self.bcasts = {}, [], {}, [], {}
         self.stage_blocks = None
-        self.backs = [self.costume(n, SVG[n], 240, 180) for n in backs]
+        BK = {'back_room': 'back_room', 'back_sky': 'back_sky', 'back_space': 'back_space', 'back_over': 'back_gameover'}
+        art = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art')
+        self.backs = [self.costume_png(n, os.path.join(art, BK[n] + '.jpg')) if os.path.exists(os.path.join(art, BK.get(n, '-') + '.jpg')) else self.costume(n, SVG[n], 240, 180) for n in backs]
 
     def costume(self, name, svg, cx, cy):
         data = svg.encode()
@@ -61,18 +63,19 @@ class P:
     def costume_png(self, name, path):
         data = open(path, 'rb').read()
         md5 = hashlib.md5(data).hexdigest()
-        self.assets[md5 + '.png'] = data
+        ext = 'jpg' if path.endswith('.jpg') else 'png'
+        self.assets[md5 + '.' + ext] = data
         from PIL import Image
         w, h = Image.open(path).size
-        return {'assetId': md5, 'name': name, 'md5ext': md5 + '.png', 'dataFormat': 'png', 'rotationCenterX': w / 4,
+        return {'assetId': md5, 'name': name, 'md5ext': md5 + '.' + ext, 'dataFormat': ext, 'rotationCenterX': w / 4,
                 'rotationCenterY': h / 4, 'bitmapResolution': 2}
 
-    def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None):
+    def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None, extra=()):
         png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', art + '.png')
         if os.path.exists(png):
-            c = self.costume_png(label or art, png)
+            c = [self.costume_png(label or art, png)] + [self.costume_png(lb, os.path.join(os.path.dirname(png), a + '.png')) for a, lb in extra]
             self.sprites.append({'isStage': False, 'name': name, 'variables': local_vars or {}, 'lists': {}, 'broadcasts': {},
-                                 'blocks': blocks.d if blocks else {}, 'comments': {}, 'currentCostume': 0, 'costumes': [c],
+                                 'blocks': blocks.d if blocks else {}, 'comments': {}, 'currentCostume': 0, 'costumes': c,
                                  'sounds': [], 'volume': 100, 'layerOrder': len(self.sprites) + 1, 'visible': visible, 'x': x,
                                  'y': y, 'size': 100, 'direction': 90, 'draggable': False, 'rotationStyle': 'all around'})
             return
@@ -236,7 +239,7 @@ def u2(stage, bug=None):
         tail += [] if bug == 'a' else [fb.delete()]
         fb.stack([fb.when_clone(), fb.goto(fb.rnd(-200, 200), 170), fb.show(),
                   fb.until(fb.lt(fb.ypos(), -150), loop)] + tail)
-    p.sprite('水果', 'apple', 0, 120, fb, local_vars=local, label='蘋果')
+    p.sprite('水果', 'apple', 0, 120, fb, local_vars=local, label='蘋果', extra=[('banana', '香蕉'), ('grape', '葡萄'), ('bomb', '炸彈')])
     return p
 
 

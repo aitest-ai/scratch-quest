@@ -1,4 +1,4 @@
-import {UNITS, LEVEL, CAST, OPENING, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
+import {UNITS, LEVEL, CAST, OPENING, ENDING, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
 import * as E from './editor.js';
 
 const $ = s => document.querySelector(s);
@@ -27,14 +27,18 @@ const STOP_SVG = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 2h
 function av(who, cls = '', mood = '') {
   const c = CAST[who] || CAST.boss;
   const el = h('span', {class: 'av ' + cls, title: c.name});
-  const img = h('img', {alt: c.name, src: `/img/chars/${c.img}${mood ? '-' + mood : ''}.webp`});
-  img.onerror = () => { if (mood) { img.onerror = () => img.remove(); img.src = `/img/chars/${c.img}.webp`; } else img.remove(); };
-  el.append(img);
+  const img = h('img', {alt: c.name});
+  const set = m => { img.onerror = m ? () => { img.onerror = null; img.src = `/img/chars/${c.img}.webp`; } : null; img.src = `/img/chars/${c.img}${m ? '-' + m : ''}.webp`; };
+  set(mood); el.append(img);
+  // 換表情：答錯擔心、看提示思考，過一下再換回來
+  el.mood = (m, ms = 1800) => { clearTimeout(el._t); set(m); if (ms) el._t = setTimeout(() => set(mood), ms); };
   return el;
 }
+const face = ctx => ctx.face || {mood() { }};
 const fill = t => String(t).replace(/\{name\}/g, S.me ? S.me.name : '');
 function say(who, text, opt = {}) {
-  return h('div', {class: 'say'}, av(who, opt.size || '', opt.mood), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, CAST[who].name), h('span', {html: fill(text)})));
+  const a = av(who, opt.size || '', opt.mood); if (opt.ctx) opt.ctx.face = a;
+  return h('div', {class: 'say'}, a, h('div', {class: 'bubble'}, h('b', {class: 'nm'}, CAST[who].name), h('span', {html: fill(text)})));
 }
 
 /* ---------- 狀態與 API ---------- */
@@ -97,13 +101,25 @@ async function boot() {
     const r = await api('me');
     S.me = {name: r.name, cls: r.cls, seat: r.seat}; S.prog = r.prog; S.open = r.open;
     E.preload();
-    if (!S.prog.seen.opening) showStory(OPENING, async () => { S.prog.seen.opening = 1; api('prog', {method: 'POST', body: {seen: {opening: 1}}}).catch(() => { }); showMap(); });
-    else showMap();
+    const opening = () => showStory(OPENING, async () => { S.prog.seen.opening = 1; api('prog', {method: 'POST', body: {seen: {opening: 1}}}).catch(() => { }); showMap(); }, {intro: true});
+    if (!S.prog.seen.look) pickLook(opening);
+    else { applyLook(); if (!S.prog.seen.opening) opening(); else showMap(); }
   } catch (e) { if (S.tok) { toast(e.message); } showLogin(); }
 }
 
+function applyLook() { CAST.me.img = 'apprentice-' + (S.prog.seen.look === 'girl' ? 'girl' : 'boy'); CAST.me.name = S.me.name; }
+// 第一次登入：選自己的小學徒造型
+function pickLook(next) {
+  const app = setScreen();
+  const pick = async k => { S.prog.seen.look = k; applyLook(); api('prog', {method: 'POST', body: {seen: {look: k}}}).catch(() => { }); next(); };
+  app.append(h('div', {class: 'scene login'}, h('div', {class: 'card loginbox lookbox'},
+    h('h1', {class: 'logo'}, '選擇你的樣子', h('small', {}, S.me.name + '，你想用哪一位小學徒進入工作室？')),
+    h('div', {class: 'looks'}, ['boy', 'girl'].map(k => h('button', {class: 'look', onclick: () => pick(k)}, h('img', {src: `/img/chars/apprentice-${k}-full.webp`, alt: ''}), h('i', {class: 'shadow'}), h('b', {}, k === 'boy' ? '男生' : '女生')))),
+    h('p', {class: 'note'}, '之後還可以在大廳換。'))));
+}
+
 /* ================= 開場故事（2D 動畫對話） ================= */
-function showStory(lines, done) {
+function showStory(lines, done, opt = {}) {
   const app = setScreen();
   const who = [...new Set(lines.map(l => l.who))];
   const actors = who.map((w, k) => { const c = CAST[w]; return h('div', {class: 'actor from-' + (k % 2 ? 'r' : 'l'), 'data-w': w}, h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}), h('i', {class: 'shadow'})); });
@@ -116,10 +132,13 @@ function showStory(lines, done) {
     h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
   { const bg = new Image(); bg.onload = () => { intro.style.backgroundImage = 'url(/img/bg/intro-classroom.webp)'; intro.classList.add('hasbg'); }; bg.src = '/img/bg/intro-classroom.webp';
     const ci = new Image(); ci.onload = () => { const c = intro.querySelector('.cart'); c.innerHTML = ''; c.classList.add('img'); c.append(ci); }; ci.src = '/img/bg/intro-cart.webp'; }
-  app.append(intro);
-  let i = -1, typing = null, full = '', ended = false;
-  const T = [setTimeout(() => intro.classList.add('pull'), 1800), setTimeout(() => { intro.querySelector('.itx').textContent = '哇啊啊啊——！'; }, 1900),
-    setTimeout(() => intro.classList.add('white'), 3300), setTimeout(() => { intro.remove(); app.append(story); setTimeout(next, 500); }, 3900)];
+  if (opt.bg) story.style.backgroundImage = `url(/img/bg/${opt.bg}.webp)`;
+  let i = -1, typing = null, full = '', ended = false, T = [];
+  if (opt.intro) {
+    app.append(intro);
+    T = [setTimeout(() => intro.classList.add('pull'), 1800), setTimeout(() => { intro.querySelector('.itx').textContent = '哇啊啊啊——！'; }, 1900),
+      setTimeout(() => intro.classList.add('white'), 3300), setTimeout(() => { intro.remove(); app.append(story); setTimeout(next, 500); }, 3900)];
+  } else { app.append(story); setTimeout(next, 400); }
   function finish() { if (ended) return; ended = true; T.forEach(clearTimeout); clearInterval(typing); done(); }
   function next() {
     if (typing) { clearInterval(typing); typing = null; tx.textContent = full; return; }
@@ -129,7 +148,8 @@ function showStory(lines, done) {
     let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 35);
   }
 }
-const replayOpening = () => showStory(OPENING, showMap);
+const replayOpening = () => showStory(OPENING, showMap, {intro: true});
+const playEnding = () => showStory(ENDING, showMap, {bg: 'ending'});
 
 /* ================= 工作室大廳（單元地圖） ================= */
 const ROOM_COLOR = {u1: ['#ffd08a', '#ff9e6b'], u2: ['#bfe9a8', '#5fc48a'], u3: ['#9fb2ff', '#4b3f9e'], u4: ['#ffc2dc', '#c86fd1']};
@@ -138,7 +158,7 @@ function showMap() {
   const app = setScreen();
   const nx = nextLevel();
   app.append(h('div', {class: 'hall'},
-    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('button', {class: 'chip me', title: '換造型', onclick: () => pickLook(showMap)}, av('me', 'xs'), `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
     h('div', {class: 'hallin'},
       h('div', {class: 'guide'}, av('kaka'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
         nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始'))
@@ -148,7 +168,7 @@ function showMap() {
         const img = h('img', {src: `/img/rooms/${u.room}.webp`, alt: ''}); img.onerror = () => img.remove();
         const [c1, c2] = ROOM_COLOR[u.id];
         return h('section', {class: 'room', style: `--c1:${c1};--c2:${c2};animation-delay:${ui * 80}ms`},
-          h('div', {class: 'pic'}, img, h('span', {class: 'no'}, `第 ${u.no} 單元`), h('span', {class: 'cust'}, av(u.who, 'sm'))),
+          h('div', {class: 'pic'}, img, h('span', {class: 'no'}, `第 ${u.no} 單元`), h('span', {class: 'cust'}, av(u.who, 'sm')), u.levels.every(l => lvStars(l.id)) ? h('img', {class: 'badge', src: `/img/badges/${u.id}.webp`, alt: '完成徽章', title: '單元完成！'}) : null),
           h('div', {class: 'body'}, h('h2', {}, u.title), h('div', {class: 'sub'}, u.sub),
             h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(got / max * 100)}%`})),
             h('div', {class: 'lvs'}, u.levels.map((l, i) => {
@@ -171,7 +191,7 @@ function openLevel(id) {
   const no = f.u.levels.indexOf(f.l) + 1;
   app.append(h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: showMap}, '← 回大廳'), h('span', {class: 'title'}, `${f.u.no}-${no} ${f.l.title}`), h('span', {class: 'chip'}, '★ ' + totalStars())));
   const stage = h('div', {class: 'stage'}); app.append(stage);
-  stage.append(say(f.l.who, f.l.ask, {size: 'big'}));
+  stage.append(say(f.l.who, f.l.ask, {size: 'big', ctx}));
   const box = h('div', {class: 'card task'}); stage.append(box);
   RUN[f.l.type](ctx, box, stage);
 }
@@ -188,15 +208,19 @@ function winScreen(ctx, stars, extra) {
   for (let k = 0; k < 40; k++) document.body.append(h('i', {class: 'confetti', style: `left:${Math.random() * 100}vw;background:${['#ffc83d', '#ff6b9d', '#5bb8ff', '#4cc38a', '#ff8a3d'][k % 5]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`}));
   setTimeout(() => document.querySelectorAll('.confetti').forEach(x => x.remove()), 4000);
   const msg = stars === 3 ? '一次就做對，太厲害了！' : stars === 2 ? '做得很好！少看幾次提示就能拿滿三顆星。' : '完成就是進步！想拿更多星星可以再挑戰一次。';
+  const unitDone = u.levels.every(x => lvStars(x.id));
+  const isLast = u.id === 'u4' && l === u.levels[u.levels.length - 1];
   const ov = h('div', {class: 'overlay'}, h('div', {class: 'card win'},
     h('h2', {}, ic('trophy', 'big'), '過關！'),
-    h('div', {class: 'bigstars'}, [1, 2, 3].map(n => h('span', {class: n <= stars ? 'on' : '', style: `animation-delay:${n * 180}ms`}, '★'))),
+    h('div', {class: 'bigstars'}, h('img', {class: 'burst', src: '/img/ui/stars-burst.webp', alt: ''}), [1, 2, 3].map(n => h('span', {class: n <= stars ? 'on' : '', style: `animation-delay:${n * 180}ms`}, '★'))),
+    unitDone && !nx ? h('div', {class: 'gotbadge'}, h('img', {src: `/img/badges/${u.id}.webp`, alt: ''}), h('b', {}, `完成「${u.title}」，拿到單元徽章！`)) : null,
     h('div', {style: 'color:var(--mut)'}, msg),
     say(l.who, l.done, {mood: 'happy'}),
     extra && extra.share ? h('div', {class: 'share'}, [ic('play'), '你的作品試玩網址：'], h('a', {href: '/play.html?id=' + extra.share, target: '_blank'}, location.origin + '/play.html?id=' + extra.share)) : null,
     h('div', {class: 'actions', style: 'justify-content:center'},
       h('button', {class: 'btn ghost', onclick: () => { ov.remove(); showMap(); }}, '回大廳'),
-      nx ? h('button', {class: 'btn', onclick: () => { ov.remove(); openLevel(nx.id); }}, '下一關') : null)));
+      nx ? h('button', {class: 'btn', onclick: () => { ov.remove(); openLevel(nx.id); }}, '下一關') : null,
+      isLast ? h('button', {class: 'btn', onclick: () => { ov.remove(); playEnding(); }}, '看結局') : null)));
   document.body.append(ov);
 }
 
@@ -222,7 +246,7 @@ RUN.sort = (ctx, box) => {
         bins[bi].append(h('div', {class: 'cardx ok'}, '✓ ' + sel.t)); sel.c.remove(); sel = null; left--;
         bins.forEach(b => b.classList.remove('armed'));
         if (!left) setTimeout(() => { r++; if (r < l.rounds.length) round(); else finish(ctx); }, 600);
-      } else { ctx.wrong++; bins[bi].classList.add('shake'); setTimeout(() => bins[bi].classList.remove('shake'), 400); toast('再想想看，這張卡片在說哪一件事？'); }
+      } else { ctx.wrong++; face(ctx).mood('worried'); bins[bi].classList.add('shake'); setTimeout(() => bins[bi].classList.remove('shake'), 400); toast('再想想看，這張卡片在說哪一件事？'); }
     }
   }
   round();
@@ -238,7 +262,7 @@ RUN.quiz = (ctx, box) => {
     box.append(h('div', {class: 'prog'}, l.qs.map((_, k) => h('i', {class: k < i ? 'ok' : k === i ? 'on' : ''}))), h('div', {class: 'qbox'}, `第 ${i + 1} 題：${Q.q}`), h('div', {class: 'opts'}, opts), why);
     function pick(k, b) {
       if (b.classList.contains('right')) return;
-      if (k !== Q.c) { b.classList.add('wrong', 'shake'); if (!tried) ctx.wrong++; tried = true; return; }
+      if (k !== Q.c) { b.classList.add('wrong', 'shake'); face(ctx).mood('worried'); if (!tried) ctx.wrong++; tried = true; return; }
       b.classList.add('right'); opts.forEach(o => o.disabled = true);
       why.replaceWith(h('div', {class: 'why'}, ic('hint'), Q.why, h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: () => { i++; if (i < l.qs.length) q(); else finish(ctx); }}, i + 1 < l.qs.length ? '下一題' : '完成 ✓'))));
     }
@@ -266,7 +290,7 @@ RUN.map = (ctx, box) => {
       why.replaceWith(why = h('div', {class: 'why'}, '✓ ' + S0.why)); i++;
       if (i < l.spots.length) setTimeout(() => { qd.textContent = `${i + 1}/${l.spots.length}　${l.spots[i].q}`; }, 300);
       else { qd.textContent = '全部找到了！'; setTimeout(() => finish(ctx), 900); }
-    } else { ctx.wrong++; t.classList.add('miss'); setTimeout(() => t.classList.remove('miss'), 400); }
+    } else { ctx.wrong++; face(ctx).mood('worried'); t.classList.add('miss'); setTimeout(() => t.classList.remove('miss'), 400); }
   });
   const NAMES = {stage: '舞台', sprites: '角色區', code: '程式區'};
   qd.textContent = `1/${l.spots.length}　${l.spots[0].q}`;
@@ -285,7 +309,7 @@ RUN.ask = (ctx, box) => {
     const Q = l.qs[k]; if (asked.has(k)) return;
     asked.add(k); b.classList.add('asked');
     talk.innerHTML = ''; talk.append(h('div', {style: 'margin-top:10px'}, say(u.who, Q.a, {size: 'sm'})));
-    if (Q.bad) { ctx.wrong++; talk.append(h('div', {style: 'margin-top:8px'}, say('boss', Q.boss, {size: 'sm'}))); return; }
+    if (Q.bad) { ctx.wrong++; face(ctx).mood('worried'); talk.append(h('div', {style: 'margin-top:8px'}, say('boss', Q.boss, {size: 'sm'}))); return; }
     sheet.append(h('div', {class: 'row'}, h('span', {class: 'tag'}, Q.tag), Q.a));
     const need = l.qs.filter(x => x.must).length, got = l.qs.filter((x, j) => x.must && asked.has(j)).length;
     sign.disabled = got < need; sign.textContent = got < need ? `還有 ${need - got} 件重要的事沒問` : '需求問清楚了，簽約！';
@@ -304,7 +328,7 @@ RUN.plan = (ctx, box) => {
   async function submit() {
     const plan = {}; for (const f of l.fields) plan[f.k] = inp[f.k].value.trim();
     const miss = l.fields.filter(f => !f.opts && plan[f.k].length < 2);
-    if (miss.length) { ctx.wrong++; err.textContent = `「${miss[0].t}」還沒寫喔！`; inp[miss[0].k].focus(); return; }
+    if (miss.length) { ctx.wrong++; face(ctx).mood('think'); err.textContent = `「${miss[0].t}」還沒寫喔！`; inp[miss[0].k].focus(); return; }
     try { const r = await api('prog', {method: 'POST', body: {plan}}); S.prog = r.prog; } catch (e) { err.textContent = e.message; return; }
     finish(ctx, {plan: plan.name});
   }
@@ -323,7 +347,7 @@ async function bench(ctx) {
     h('div', {class: 'benchin'}, side, wrap)));
   const unit = l.type === 'debug' ? null : u.id;
   BENCH = {ctx, unit, dirty: false, savedEl, timer: null};
-  side.append(say(l.who, l.ask, {size: 'sm'}));
+  side.append(say(l.who, l.ask, {size: 'sm', ctx}));
   const body = h('div'); side.append(body);
   const host = document.getElementById('scratchHost'); if (host) host.style.display = '';
   await E.mount(wrap);
@@ -397,7 +421,7 @@ function stepsBox(ctx, steps) {
       const el = h('div', {class: 'step' + (i === cur ? ' cur' : i < cur ? ' past' : '')}, h('span', {class: 'i'}, i < cur ? '✓' : i + 1),
         h('span', {class: 'tx'}, s.t, hintEl,
           i === cur ? h('span', {class: 'stepnav'},
-            s.hint ? h('button', {class: 'btn ghost small', onclick: () => { const k = ctx.l.id + ':' + i; if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; } hintEl.replaceWith(h('span', {class: 'h'}, ic('hint'), s.hint)); }}, [ic('hint'), '提示']) : null,
+            s.hint ? h('button', {class: 'btn ghost small', onclick: () => { const k = ctx.l.id + ':' + i; face(ctx).mood('think'); if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; } hintEl.replaceWith(h('span', {class: 'h'}, ic('hint'), s.hint)); }}, [ic('hint'), '提示']) : null,
             i < steps.length - 1 ? h('button', {class: 'btn small', onclick: () => { cur++; draw(); }}, '做好了，下一步') : null) : null));
       el.onclick = e => { if (e.target.closest('button')) return; if (i !== cur) { cur = i; draw(); } };
       box.append(el);
@@ -439,7 +463,7 @@ PANEL.code = (ctx, body) => {
     let ok = allOk(l.items, S0);
     if (ok && l.trial) ok = await runTrial(ctx, l.trial, trialBox);
     btn.disabled = false;
-    if (!ok) { ctx.wrong++; toast('還差一點！看看清單上打叉的地方'); return; }
+    if (!ok) { ctx.wrong++; face(ctx).mood('worried', 2500); toast('還差一點！看看清單上打叉的地方'); return; }
     await autosave(true); stopBench(); finish(ctx);
   }
 };
@@ -448,19 +472,20 @@ PANEL.debug = (ctx, body) => {
   const {l} = ctx, B0 = l.bugs[ctx.bug];
   let shown = 0;
   const hintBox = h('div', {class: 'steps'});
-  const more = h('button', {class: 'btn ghost small', onclick: () => { if (shown >= B0.steps.length) return; ctx.hints++; shown++; draw(); }}, [ic('hint'), '給我一個提示']);
+  const more = h('button', {class: 'btn ghost small', onclick: () => { if (shown >= B0.steps.length) return; ctx.hints++; shown++; face(ctx).mood('think'); draw(); }}, [ic('hint'), '給我一個提示']);
   const res = h('div');
   function draw() { hintBox.innerHTML = ''; B0.steps.slice(0, shown).forEach((s, i) => hintBox.append(h('div', {class: 'step cur'}, h('span', {class: 'i'}, i + 1), h('span', {class: 'tx'}, s)))); more.disabled = shown >= B0.steps.length; }
   const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '修好了，檢查看看']);
-  put(body, h('div', {class: 'bug'}, h('b', {}, ic('bug-icon'), '客人回報的問題：'), h('div', {}, B0.sym)),
+  const bugFace = av('bug', 'sm');
+  put(body, h('div', {class: 'bug'}, bugFace, h('div', {}, h('b', {}, '客人回報的問題：'), h('div', {}, B0.sym))),
     h('div', {class: 'intro'}, '先按綠旗玩玩看，找出問題在哪裡。自己找到最厲害；真的找不到再看提示。'),
     h('h3', {}, ic('search'), '提示'), hintBox, h('div', {class: 'actions'}, more), h('h3', {}, ic('list'), '驗收'), res, h('div', {class: 'actions'}, btn));
   draw();
   function check() {
     const S0 = E.scan(); let ok = false; try { ok = B0.fixed(S0); } catch (e) { }
     res.innerHTML = ''; res.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, mark(ok ? 'ok' : 'no'), h('span', {}, ok ? '問題修好了！原因是：' + B0.why : '問題好像還在。再按綠旗玩一次，對照客人說的問題。')));
-    if (!ok) { ctx.wrong++; return; }
-    stopBench(); setTimeout(() => finish(ctx, {bug: ctx.bug}), 900);
+    if (!ok) { ctx.wrong++; face(ctx).mood('worried'); return; }
+    bugFace.mood('defeated', 0); stopBench(); setTimeout(() => finish(ctx, {bug: ctx.bug}), 1400);
   }
 };
 
@@ -484,7 +509,7 @@ PANEL.power = (ctx, body) => {
   async function check() {
     S0 = E.scan(); draw();
     const got = l.mods.filter(m => { try { return m.ok(S0); } catch (e) { return false; } }).map(m => m.k);
-    if (!got.length) { ctx.wrong++; toast('還沒有偵測到完成的模組，打開模組看看做法'); return; }
+    if (!got.length) { ctx.wrong++; face(ctx).mood('worried', 2500); toast('還沒有偵測到完成的模組，打開模組看看做法'); return; }
     await autosave(true); stopBench(); finish(ctx, {mods: got});
   }
 };
@@ -498,7 +523,7 @@ PANEL.free = (ctx, body) => {
   async function check() {
     const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
     const n = l.items.filter(it => { try { return it.ok(S0); } catch (e) { return false; } }).length;
-    if (n < l.need) { ctx.wrong++; toast(`目前完成 ${n} 項，再做 ${l.need - n} 項就能過關`); return; }
+    if (n < l.need) { ctx.wrong++; face(ctx).mood('worried', 2500); toast(`目前完成 ${n} 項，再做 ${l.need - n} 項就能過關`); return; }
     await autosave(true); stopBench(); finish(ctx, {done: n});
   }
 };
@@ -510,7 +535,7 @@ PANEL.test = (ctx, body) => {
   async function check() {
     const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
     if (!sb.allChecked()) { toast('每一項都要自己試玩確認，再打勾'); return; }
-    if (!allOk(l.items, S0)) { ctx.wrong++; toast('卡卡發現還有問題，看看打叉的地方'); return; }
+    if (!allOk(l.items, S0)) { ctx.wrong++; face(ctx).mood('worried', 2500); toast('卡卡發現還有問題，看看打叉的地方'); return; }
     await autosave(true); stopBench(); finish(ctx);
   }
 };
