@@ -1,4 +1,4 @@
-import {UNITS, LEVEL, CAST, OPENING, ENDING, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
+import {UNITS, LEVEL, CAST, OPENING, ENDING, UNIT_INTRO, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
 import * as E from './editor.js';
 
 const $ = s => document.querySelector(s);
@@ -102,50 +102,108 @@ async function boot() {
     S.me = {name: r.name, cls: r.cls, seat: r.seat}; S.prog = r.prog; S.open = r.open;
     E.preload();
     const opening = () => showStory(OPENING, async () => { S.prog.seen.opening = 1; api('prog', {method: 'POST', body: {seen: {opening: 1}}}).catch(() => { }); showMap(); }, {intro: true});
-    if (!S.prog.seen.look) pickLook(opening);
-    else { applyLook(); if (!S.prog.seen.opening) opening(); else showMap(); }
+    if (!S.prog.seen.opening) opening(); else showMap();
   } catch (e) { if (S.tok) { toast(e.message); } showLogin(); }
 }
 
-function applyLook() { CAST.me.img = 'apprentice-' + (S.prog.seen.look === 'girl' ? 'girl' : 'boy'); CAST.me.name = S.me.name; }
-// 第一次登入：選自己的小學徒造型
-function pickLook(next) {
-  const app = setScreen();
-  const pick = async k => { S.prog.seen.look = k; applyLook(); api('prog', {method: 'POST', body: {seen: {look: k}}}).catch(() => { }); next(); };
-  app.append(h('div', {class: 'scene login'}, h('div', {class: 'card loginbox lookbox'},
-    h('h1', {class: 'logo'}, '選擇你的樣子', h('small', {}, S.me.name + '，你想用哪一位小學徒進入工作室？')),
-    h('div', {class: 'looks'}, ['boy', 'girl'].map(k => h('button', {class: 'look', onclick: () => pick(k)}, h('img', {src: `/img/chars/apprentice-${k}-full.webp`, alt: ''}), h('i', {class: 'shadow'}), h('b', {}, k === 'boy' ? '男生' : '女生')))),
-    h('p', {class: 'note'}, '之後還可以在大廳換。'))));
-}
-
 /* ================= 開場故事（2D 動畫對話） ================= */
+// 角色在 16:9 舞台裡的身高（佔舞台高度的比例），讓人物和場景比例一致
+const HEIGHT = {boss: 74, mei: 70, cap: 72, kaka: 46, bug: 42};
+// 場景背景：Gemini 還沒畫的場景，先用工作室背景
+const BG_FALLBACK = 'studio';
+function bgUrl(name, el) {
+  const img = new Image();
+  img.onload = () => { el.style.backgroundImage = `url(/img/bg/${name}.webp)`; };
+  img.onerror = () => { if (name !== BG_FALLBACK) el.style.backgroundImage = `url(/img/bg/${BG_FALLBACK}.webp)`; };
+  img.src = `/img/bg/${name}.webp`;
+}
+// 介面示範卡：直接用平臺真正的按鈕樣式示範
+const STEP_DEMO = (cur, hint) => h('div', {class: 'step cur'}, h('span', {class: 'i'}, '1'), h('span', {class: 'tx'}, '從「事件」拖出「當綠旗被點擊」。', hint ? h('span', {class: 'h'}, ic('hint'), '事件是黃色的分類，第一塊就是綠旗。') : null,
+  h('span', {class: 'stepnav'}, h('span', {class: 'btn ghost small' + (cur === 'hint' ? ' pulse' : '')}, ic('hint'), '提示'), h('span', {class: 'btn small' + (cur === 'next' ? ' pulse' : '')}, '做好了，下一步'))));
+const SHOW = {
+  units: () => h('div', {class: 'sc-units'}, UNITS.map(u => h('div', {class: 'sc-unit'}, h('img', {src: `/img/rooms/${u.room}.webp`, alt: ''}), h('b', {}, `第 ${u.no} 單元`), h('span', {}, u.title)))),
+  types: () => h('div', {class: 'sc-types'}, [['list', '分類任務'], ['check', '小測驗'], ['search', '找一找'], ['sign', '問需求'], ['puzzle', '做做看'], ['bug-icon', '抓 Bug'], ['mod-speed', '追加需求'], ['deliver', '交貨'], ['book', '企劃單']].map(([i, t]) => h('div', {}, ic(i, 'big'), h('span', {}, t)))),
+  bench: () => h('div', {class: 'sc-bench'}, h('div', {class: 'l'}, h('b', {}, '左邊：引導'), h('i'), h('i'), h('i', {class: 'g'})), h('div', {class: 'r'}, h('b', {}, '右邊：真正的 Scratch'), h('img', {src: '/img/rooms/room2.webp', alt: ''}))),
+  steps: () => STEP_DEMO('next'),
+  hint: () => STEP_DEMO('hint', true),
+  check: () => h('div', {class: 'checks'}, h('div', {class: 'ck ok'}, mark('ok'), h('span', {}, '卡卡有「當綠旗被點擊」')), h('div', {class: 'ck no'}, mark('no'), h('span', {}, '卡卡會往前移動', h('span', {class: 'fix'}, '「動作」裡的「移動 10 點」，接在綠旗下面。'))), h('div', {class: 'actions'}, h('span', {class: 'btn leaf pulse'}, ic('check'), '檢查作品'))),
+  trial: () => h('div', {class: 'checks'}, h('div', {class: 'ck'}, '試跑中……請等 3 秒，先不要動滑鼠和鍵盤。'), h('div', {class: 'ck ok'}, mark('ok'), h('span', {}, '試跑：按方向鍵卡卡會走'))),
+  save: () => h('div', {class: 'sc-save'}, h('span', {class: 'btn ghost small dark pulse'}, '← 存檔回大廳'), h('span', {}, '✓ 已存檔 10:42'), h('p', {}, '每分鐘自動存檔一次')),
+  stars: () => h('div', {class: 'sc-stars'}, [[3, '一次做對，沒看提示'], [2, '答錯＋看提示 3 次以內'], [1, '其他：完成就有一顆']].map(([n, t]) => h('div', {}, h('span', {class: 'st'}, '★'.repeat(n), h('i', {}, '★'.repeat(3 - n))), h('span', {}, t))), h('p', {}, '可以隨時回來重玩，拿更多星星')),
+  badges: () => h('div', {class: 'sc-badges'}, UNITS.map(u => h('div', {}, h('img', {src: `/img/badges/${u.id}.webp`, alt: ''}), h('span', {}, u.title)))),
+  deliver: () => h('div', {class: 'sc-deliver'}, h('div', {class: 'selfck'}, ['自己玩一次，每一項都打勾', '交貨後拿到試玩網址'].map(t => h('label', {}, h('input', {type: 'checkbox', checked: true, disabled: true}), h('span', {}, t)))), h('span', {class: 'btn pulse'}, ic('deliver'), '交貨')),
+  recap: () => h('ol', {class: 'sc-recap'}, [['steps', '先看步驟'], ['hint', '卡住按提示'], ['check', '做完按檢查'], ['deliver', '離開記得存檔']].map(([i, t]) => h('li', {}, ic(i, 'big'), h('b', {}, t))))
+};
+
 function showStory(lines, done, opt = {}) {
   const app = setScreen();
-  const who = [...new Set(lines.map(l => l.who))];
-  const actors = who.map((w, k) => { const c = CAST[w]; return h('div', {class: 'actor from-' + (k % 2 ? 'r' : 'l'), 'data-w': w}, h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}), h('i', {class: 'shadow'})); });
+  const stagebox = h('div', {class: 'stagebox'});
+  const cardSlot = h('div', {class: 'showcard', hidden: true});
   const nm = h('div', {class: 'nm'}), tx = h('div', {class: 'tx'});
   const dlg = h('div', {class: 'dlg', onclick: next}, nm, tx, h('div', {class: 'nx'}, '▼ 點一下繼續'));
-  const story = h('div', {class: 'scene story'}, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
-  // 開場：電腦教室裡的舊卡帶發光，把人吸進去
+  const prog = h('div', {class: 'sprog'});
+  const story = h('div', {class: 'scene story2'}, stagebox, h('div', {class: 'lower'}, cardSlot, dlg), prog, h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
+  stagebox.append(cardSlot.cloneNode());
+  const onStage = new Map(); // who -> element
   const intro = h('div', {class: 'intro2'}, h('div', {class: 'swirl'}, [1, 2, 3, 4].map(k => h('i', {style: `animation-delay:${k * -0.3}s`}))),
     h('div', {class: 'cart'}, h('b', {}), h('span', {})), h('div', {class: 'itx'}, '咦？這片舊卡帶……在發光？'), h('div', {class: 'flash'}),
     h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
-  { const bg = new Image(); bg.onload = () => { intro.style.backgroundImage = 'url(/img/bg/intro-classroom.webp)'; intro.classList.add('hasbg'); }; bg.src = '/img/bg/intro-classroom.webp';
-    const ci = new Image(); ci.onload = () => { const c = intro.querySelector('.cart'); c.innerHTML = ''; c.classList.add('img'); c.append(ci); }; ci.src = '/img/bg/intro-cart.webp'; }
-  if (opt.bg) story.style.backgroundImage = `url(/img/bg/${opt.bg}.webp)`;
+  { const ci = new Image(); ci.onload = () => { const c = intro.querySelector('.cart'); c.innerHTML = ''; c.classList.add('img'); c.append(ci); }; ci.src = '/img/bg/intro-cart.webp'; }
+  // 第一幕：插卡帶（有 intro-insert 圖就用，沒有就用教室圖）
+  const setIntroBg = n => { const im = new Image(); im.onload = () => { intro.style.backgroundImage = `url(/img/bg/${n}.webp)`; intro.classList.add('hasbg'); }; im.onerror = () => { if (n !== 'intro-classroom') setIntroBg('intro-classroom'); }; im.src = `/img/bg/${n}.webp`; };
+  bgUrl(opt.bg || lines[0].bg || BG_FALLBACK, stagebox);
   let i = -1, typing = null, full = '', ended = false, T = [];
   if (opt.intro) {
-    app.append(intro);
-    T = [setTimeout(() => intro.classList.add('pull'), 1800), setTimeout(() => { intro.querySelector('.itx').textContent = '哇啊啊啊——！'; }, 1900),
-      setTimeout(() => intro.classList.add('white'), 3300), setTimeout(() => { intro.remove(); app.append(story); setTimeout(next, 500); }, 3900)];
+    app.append(intro); intro.classList.add('first'); setIntroBg('intro-insert');
+    const itx = intro.querySelector('.itx'); itx.textContent = '放學後，你在電腦教室撿到一片舊卡帶，好奇地把它插進了電腦……';
+    T = [setTimeout(() => { intro.classList.remove('first'); setIntroBg('intro-classroom'); itx.textContent = '咦？這片舊卡帶……在發光？'; }, 3200),
+      setTimeout(() => intro.classList.add('pull'), 5000), setTimeout(() => { itx.textContent = '哇啊啊啊——！'; }, 5100),
+      setTimeout(() => intro.classList.add('white'), 6500), setTimeout(() => { intro.remove(); app.append(story); setTimeout(next, 500); }, 7100)];
   } else { app.append(story); setTimeout(next, 400); }
   function finish() { if (ended) return; ended = true; T.forEach(clearTimeout); clearInterval(typing); done(); }
+
+  function actorEl(who) {
+    const c = CAST[who], el = h('div', {class: 'actor2', style: `--h:${HEIGHT[who] || 60}%`});
+    const img = h('img', {alt: c.name});
+    el.pose = p => { img.onerror = p ? () => { img.onerror = null; img.src = `/img/chars/${c.img}-full.webp`; } : null; img.src = `/img/chars/${c.img}-full${p ? '-' + p : ''}.webp`; };
+    el.pose(''); el.append(h('i', {class: 'shadow'}), img);
+    return el;
+  }
+  // 依照場上人數和有沒有示範卡，排好每個人站的位置
+  function layout(hasCard) {
+    const who = [...onStage.keys()], n = who.length;
+    const wide = matchMedia('(min-aspect-ratio: 1/1)').matches && hasCard;
+    const pos = wide ? [[24], [16, 34], [12, 25, 38]][n - 1] : [[50], [33, 67], [22, 50, 78]][n - 1];
+    who.forEach((w, k) => { onStage.get(w).style.left = (pos ? pos[k] : 50) + '%'; });
+  }
   function next() {
     if (typing) { clearInterval(typing); typing = null; tx.textContent = full; return; }
     i++; if (i >= lines.length) return finish();
-    const l = lines[i]; full = fill(l.t); nm.textContent = CAST[l.who].name; tx.textContent = '';
-    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen'); a.classList.toggle('on', on); });
-    let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 35);
+    const l = lines[i];
+    prog.textContent = `${i + 1} / ${lines.length}`;
+    if (l.bg && i > 0) {
+      stagebox.classList.add('fade'); setTimeout(() => { bgUrl(l.bg, stagebox); onStage.forEach(el => el.remove()); onStage.clear(); speak(l); setTimeout(() => stagebox.classList.remove('fade'), 60); }, 350);
+    } else speak(l);
+  }
+  function speak(l) {
+    full = fill(l.t);
+    const me = l.who === 'me';
+    nm.textContent = me ? '你' : CAST[l.who].name; dlg.classList.toggle('mine', me);
+    tx.textContent = '';
+    // 示範卡
+    const card = l.show && SHOW[l.show] ? SHOW[l.show]() : null;
+    const inStage = stagebox.querySelector('.showcard');
+    [cardSlot, inStage].forEach(slot => { slot.innerHTML = ''; slot.hidden = !card; });
+    if (card) { cardSlot.append(card); inStage.append(card.cloneNode(true)); }
+    if (!me) {
+      let el = onStage.get(l.who);
+      if (!el) { el = actorEl(l.who); el.style.left = (onStage.size % 2 ? 115 : -15) + '%'; stagebox.append(el); onStage.set(l.who, el); void el.offsetWidth; }
+      el.pose(l.pose || '');
+      onStage.forEach((e, w) => e.classList.toggle('on', w === l.who));
+      layout(!!card);
+      if (l.exit) setTimeout(() => { el.style.left = '120%'; setTimeout(() => { el.remove(); onStage.delete(l.who); }, 900); }, 1600);
+    } else { onStage.forEach(e => e.classList.remove('on')); layout(!!card); }
+    let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 32);
   }
 }
 const replayOpening = () => showStory(OPENING, showMap, {intro: true});
@@ -158,7 +216,7 @@ function showMap() {
   const app = setScreen();
   const nx = nextLevel();
   app.append(h('div', {class: 'hall'},
-    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('button', {class: 'chip me', title: '換造型', onclick: () => pickLook(showMap)}, av('me', 'xs'), `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
     h('div', {class: 'hallin'},
       h('div', {class: 'guide'}, av('kaka'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
         nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始'))
@@ -185,6 +243,11 @@ const TYPE_LABEL = {sort: '分類任務', quiz: '小測驗', map: '找一找', c
 /* ================= 關卡共用 ================= */
 function openLevel(id) {
   const f = LEVEL(id); if (!f || !S.open.includes(f.u.id)) return showMap();
+  const key = 'intro_' + f.u.id;
+  if (UNIT_INTRO[f.u.id] && !S.prog.seen[key]) {
+    S.prog.seen[key] = 1; api('prog', {method: 'POST', body: {seen: {[key]: 1}}}).catch(() => { });
+    return showStory(UNIT_INTRO[f.u.id], () => openLevel(id));
+  }
   const ctx = {u: f.u, l: f.l, t0: Date.now(), wrong: 0, hints: 0, hinted: new Set()};
   if (EDITOR_TYPES.includes(f.l.type)) return bench(ctx);
   const app = setScreen('inlevel');
