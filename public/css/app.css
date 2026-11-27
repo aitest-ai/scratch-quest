@@ -268,3 +268,6 @@ body.inbench{overflow:hidden}
 .share{background:#eaf6ff;border-radius:12px;padding:8px 12px;font-size:14px;word-break:break-all;margin-top:8px}
 
 @media (max-width:900px){.bins{grid-template-columns:1fr 1fr}.askwrap,.plan{grid-template-columns:1fr}.ui{grid-template-columns:50px 110px 1fr 180px}.opts{grid-template-columns:1fr}}
+.intro2.hasbg{background-size:cover;background-position:center}
+.intro2 .cart.img{background:none;border:0;width:220px;height:220px;box-shadow:none;filter:drop-shadow(0 0 30px rgba(255,210,63,.8))}
+.intro2 .cart.img img{width:100%;height:100%;object-fit:contain}

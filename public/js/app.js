@@ -118,6 +118,8 @@ function showStory(lines, done) {
   const intro = h('div', {class: 'intro2'}, h('div', {class: 'swirl'}, [1, 2, 3, 4].map(k => h('i', {style: `animation-delay:${k * -0.3}s`}))),
     h('div', {class: 'cart'}, h('b', {}, '★'), h('span', {})), h('div', {class: 'itx'}, '咦？這片舊卡帶……在發光？'), h('div', {class: 'flash'}),
     h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過 ⏭'));
+  { const bg = new Image(); bg.onload = () => { intro.style.backgroundImage = 'url(/img/bg/intro-classroom.webp)'; intro.classList.add('hasbg'); }; bg.src = '/img/bg/intro-classroom.webp';
+    const ci = new Image(); ci.onload = () => { const c = intro.querySelector('.cart'); c.innerHTML = ''; c.classList.add('img'); c.append(ci); }; ci.src = '/img/bg/intro-cart.webp'; }
   app.append(intro);
   let i = -1, typing = null, full = '', ended = false;
   const T = [setTimeout(() => intro.classList.add('pull'), 1800), setTimeout(() => { intro.querySelector('.itx').textContent = '哇啊啊啊——！'; }, 1900),
