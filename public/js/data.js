@@ -4,11 +4,10 @@
 export const STUDIO = '星光遊戲工作室';
 
 export const CAST = {
-  boss: {name: '老闆', emoji: '🧑‍🎨', img: 'boss'},
-  kaka: {name: '卡卡', emoji: '🤖', img: 'kaka'},
-  mei: {name: '水果攤老闆娘', emoji: '👩‍🌾', img: 'mei'},
-  cap: {name: '太空站站長', emoji: '👨‍🚀', img: 'cap'},
-  me: {name: '你', emoji: '🧒', img: null}
+  boss: {name: '老闆', img: 'boss'},
+  kaka: {name: '卡卡', img: 'kaka'},
+  mei: {name: '水果攤老闆娘', img: 'mei'},
+  cap: {name: '太空站站長', img: 'cap'}
 };
 
 // 開場故事（第一次登入時播放）
@@ -31,7 +30,7 @@ const K = {right: 'right arrow', left: 'left arrow', up: 'up arrow', down: 'down
 export const UNITS = [
   /* ============================== 第一單元 ============================== */
   {
-    id: 'u1', no: 1, title: '工作室報到', sub: '認識遊戲，學會 Scratch 基本功', room: 'room1', emoji: '🏠', who: 'boss',
+    id: 'u1', no: 1, title: '工作室報到', sub: '認識遊戲，學會 Scratch 基本功', room: 'room1', who: 'boss',
     blurb: '老闆要先確認你看得懂遊戲，也會用工作台。',
     project: 'u1_start', projectName: '練習場',
     levels: [
@@ -39,8 +38,8 @@ export const UNITS = [
         ask: '每一款遊戲都由四件事組成。把下面的卡片放進對的格子，我就知道你看得懂遊戲了。',
         bins: ['玩家控制什麼', '場上有什麼', '規則', '怎樣算贏或輸'],
         rounds: [
-          {game: '🍎 接水果', cards: [['用左右鍵移動籃子', 0], ['蘋果一直從天上掉下來', 1], ['接到一顆蘋果加 1 分', 2], ['漏接 3 顆遊戲就結束', 3]]},
-          {game: '☄️ 躲隕石', cards: [['用左右鍵移動太空船', 0], ['隕石從上面飛過來', 1], ['活越久分數越高', 2], ['被隕石撞到就輸了', 3]]}
+          {game: '接水果', cards: [['用左右鍵移動籃子', 0], ['蘋果一直從天上掉下來', 1], ['接到一顆蘋果加 1 分', 2], ['漏接 3 顆遊戲就結束', 3]]},
+          {game: '躲隕石', cards: [['用左右鍵移動太空船', 0], ['隕石從上面飛過來', 1], ['活越久分數越高', 2], ['被隕石撞到就輸了', 3]]}
         ],
         done: '完全正確！以後接到委託，先想清楚這四件事，遊戲就不會亂掉。'},
       {id: 'u1l2', title: '遊戲有哪些種類', type: 'quiz', who: 'boss',
@@ -131,7 +130,7 @@ export const UNITS = [
 
   /* ============================== 第二單元 ============================== */
   {
-    id: 'u2', no: 2, title: '水果攤的委託', sub: '接水果遊戲：分身、變數、抓 Bug', room: 'room2', emoji: '🍎', who: 'mei',
+    id: 'u2', no: 2, title: '水果攤的委託', sub: '接水果遊戲：分身、變數、抓 Bug', room: 'room2', who: 'mei',
     blurb: '水果攤老闆娘想要一個「接水果」遊戲來招攬客人。',
     project: 'u2_start', projectName: '接水果',
     levels: [
@@ -212,11 +211,11 @@ export const UNITS = [
         ask: '大家都很喜歡！可是玩一分鐘就有點無聊……可以再加一點刺激的東西嗎？',
         boss: '這叫「追加需求」，很常見。從下面的強化模組挑一個以上做進去，挑越多，遊戲越好玩。',
         mods: [
-          {k: 'life', icon: '❤️', t: '生命', d: '漏接一顆就少一條命，三條命用完遊戲結束。', ok: S => S.gv('生命') && S.cnt('data_changevariableby') >= 2 && S.has('control_stop'),
+          {k: 'life', t: '生命', d: '漏接一顆就少一條命，三條命用完遊戲結束。', ok: S => S.gv('生命') && S.cnt('data_changevariableby') >= 2 && S.has('control_stop'),
             steps: ['建立變數「生命」（適用於所有角色），綠旗時「變數 生命 設為 3」。', '水果分身掉到地上時（重複直到的下面），接「變數 生命 改變 -1」。', '再接「如果 生命 < 1 那麼」→「停止 全部」。']},
-          {k: 'bomb', icon: '💣', t: '炸彈', d: '多一個炸彈角色，接到炸彈就扣分或扣命。', ok: S => S.names.length >= 3 && S.cnt('control_create_clone_of') >= 2 && S.cnt('control_start_as_clone') >= 2,
+          {k: 'bomb', t: '炸彈', d: '多一個炸彈角色，接到炸彈就扣分或扣命。', ok: S => S.names.length >= 3 && S.cnt('control_create_clone_of') >= 2 && S.cnt('control_start_as_clone') >= 2,
             steps: ['在角色區新增一個角色，名字改成「炸彈」（可以自己畫）。', '照水果的做法：綠旗→隱藏→重複無限次（建立分身、等待 2 秒）。', '分身往下掉，碰到籃子就「變數 分數 改變 -3」，再刪除分身。']},
-          {k: 'speed', icon: '⚡', t: '越來越快', d: '分數越高，水果掉得越快。', ok: S => S.gv('速度') && (S.has('operator_subtract') || S.has('operator_multiply') || S.cnt('data_changevariableby') >= 2) && S.usesVarInMotion('速度'),
+          {k: 'speed', t: '越來越快', d: '分數越高，水果掉得越快。', ok: S => S.gv('速度') && (S.has('operator_subtract') || S.has('operator_multiply') || S.cnt('data_changevariableby') >= 2) && S.usesVarInMotion('速度'),
             steps: ['建立變數「速度」（適用於所有角色），綠旗時設為 5。', '把掉落的「y 改變 -6」換成「y 改變 (0 - 速度)」。', '接到水果時，再「變數 速度 改變 0.2」，越接越快。']}
         ],
         done: '加了強化模組，整個遊戲變得好刺激！客人說要多付你一點委託費。'},
@@ -229,7 +228,7 @@ export const UNITS = [
 
   /* ============================== 第三單元 ============================== */
   {
-    id: 'u3', no: 3, title: '太空站的委託', sub: '躲隕石遊戲：碰撞、計時、廣播', room: 'room3', emoji: '☄️', who: 'cap',
+    id: 'u3', no: 3, title: '太空站的委託', sub: '躲隕石遊戲：碰撞、計時、廣播', room: 'room3', who: 'cap',
     blurb: '太空站站長要一個訓練新手駕駛員的「躲隕石」遊戲。',
     project: 'u3_start', projectName: '躲隕石',
     levels: [
@@ -315,11 +314,11 @@ export const UNITS = [
         ask: '訓練要有挑戰性。可以讓遊戲越後面越難嗎？',
         boss: '挑一種以上的難度設計做進去。這是讓遊戲「玩不膩」的祕訣。',
         mods: [
-          {k: 'speed', icon: '⚡', t: '隕石越來越快', d: '用「速度」變數控制掉落速度，時間越久越快。', ok: S => S.gv('速度') && S.usesVarInMotion('速度'),
+          {k: 'speed', t: '隕石越來越快', d: '用「速度」變數控制掉落速度，時間越久越快。', ok: S => S.gv('速度') && S.usesVarInMotion('速度'),
             steps: ['建立變數「速度」（適用於所有角色），綠旗時設為 5。', '隕石掉落改成「y 改變 (0 - 速度)」。', '太空船的計時器裡，每秒再「變數 速度 改變 0.3」。']},
-          {k: 'more', icon: '☄️', t: '隕石越來越多', d: '用「間隔」變數控制生分身的等待時間，越來越短。', ok: S => S.gv('間隔') && S.usesVarIn('control_wait', '間隔'),
+          {k: 'more', t: '隕石越來越多', d: '用「間隔」變數控制生分身的等待時間，越來越短。', ok: S => S.gv('間隔') && S.usesVarIn('control_wait', '間隔'),
             steps: ['建立變數「間隔」（適用於所有角色），綠旗時設為 1。', '隕石的「等待 0.7 秒」換成「等待 (間隔) 秒」。', '每建立一個分身，就「變數 間隔 改變 -0.02」（不要小於 0.2）。']},
-          {k: 'life', icon: '🛡️', t: '護盾', d: '太空船有 3 層護盾，被撞 3 次才結束。', ok: S => S.gv('護盾') || S.gv('生命'),
+          {k: 'shield', t: '護盾', d: '太空船有 3 層護盾，被撞 3 次才結束。', ok: S => S.gv('護盾') || S.gv('生命'),
             steps: ['建立變數「護盾」，綠旗時設為 3。', '隕石撞到太空船時，「變數 護盾 改變 -1」並分身刪除。', '如果「護盾 < 1」，才廣播「遊戲結束」。']}
         ],
         done: '站長很滿意：「新手駕駛員練了三天，反應快多了！」'},
@@ -332,7 +331,7 @@ export const UNITS = [
 
   /* ============================== 第四單元 ============================== */
   {
-    id: 'u4', no: 4, title: '我的第一款遊戲', sub: '自己當老闆：企劃、製作、試玩、交件', room: 'room4', emoji: '🌟', who: 'boss',
+    id: 'u4', no: 4, title: '我的第一款遊戲', sub: '自己當老闆：企劃、製作、試玩、交件', room: 'room4', who: 'boss',
     blurb: '出師考試！這次沒有客人，你自己決定要做什麼遊戲。',
     project: 'u4_blank', projectName: '我的遊戲',
     levels: [

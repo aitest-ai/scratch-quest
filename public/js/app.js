@@ -19,16 +19,17 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 const put = (el, ...k) => el.append(...k.flat(9).filter(x => x !== null && x !== undefined && x !== false));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- 頭像：有 Gemini 的圖就用圖，沒有就用表情符號 ---------- */
+/* ---------- 圖示與頭像：全部用圖片 ---------- */
+function ic(name, cls = '') { const i = h('img', {class: 'ic ' + cls, src: `/img/ui/${name}.webp`, alt: ''}); i.onerror = () => i.remove(); return i; }
+const mark = st => h('span', {class: 'm ' + st}, st === 'ok' ? '✓' : st === 'no' ? '✗' : '');
+const FLAG_SVG = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 3v18" stroke="#3b7a1e" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4c4-2 7 2 12 0v9c-5 2-8-2-12 0z" fill="#4cbf2b" stroke="#3b7a1e" stroke-width="1.4"/></svg>';
+const STOP_SVG = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="#ec5959" stroke="#b83838" stroke-width="1.4"/></svg>';
 function av(who, cls = '', mood = '') {
   const c = CAST[who] || CAST.boss;
-  const el = h('span', {class: 'av ' + cls, title: c.name}, h('em', {}, c.emoji));
-  if (c.img) {
-    const img = h('img', {alt: c.name, src: `/img/chars/${c.img}${mood ? '-' + mood : ''}.webp`});
-    img.onload = () => { el.firstChild.style.display = 'none'; };
-    img.onerror = () => { if (mood) { img.onerror = () => img.remove(); img.src = `/img/chars/${c.img}.webp`; } else img.remove(); };
-    el.append(img);
-  }
+  const el = h('span', {class: 'av ' + cls, title: c.name});
+  const img = h('img', {alt: c.name, src: `/img/chars/${c.img}${mood ? '-' + mood : ''}.webp`});
+  img.onerror = () => { if (mood) { img.onerror = () => img.remove(); img.src = `/img/chars/${c.img}.webp`; } else img.remove(); };
+  el.append(img);
   return el;
 }
 const fill = t => String(t).replace(/\{name\}/g, S.me ? S.me.name : '');
@@ -65,7 +66,7 @@ async function showLogin() {
   const err = h('div', {class: 'err'}), cls = h('select', {}), stu = h('select', {}), pw = h('input', {value: 'thes', autocomplete: 'off', inputmode: 'latin'});
   const go = h('button', {class: 'btn', onclick: doLogin}, '進入工作室');
   app.append(h('div', {class: 'scene login'}, h('div', {class: 'card loginbox'},
-    av('kaka', 'big bob'),
+    av('kaka', 'big'),
     h('h1', {class: 'logo'}, STUDIO, h('small', {}, 'Scratch 遊戲設計小學徒')),
     h('label', {}, '班級', cls), h('label', {}, '我的名字', stu), h('label', {}, '密碼（thes＋學號）', pw),
     err, go, h('br'), h('a', {class: 'tlink', href: '/teacher.html'}, '老師後台'))));
@@ -105,19 +106,14 @@ async function boot() {
 function showStory(lines, done) {
   const app = setScreen();
   const who = [...new Set(lines.map(l => l.who))];
-  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji), h('i', {class: 'shadow'})); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => { const e = a.querySelector('em'); if (e) e.remove(); }; i.onerror = () => i.remove(); a.prepend(i); } return a; });
+  const actors = who.map((w, k) => { const c = CAST[w]; return h('div', {class: 'actor from-' + (k % 2 ? 'r' : 'l'), 'data-w': w}, h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}), h('i', {class: 'shadow'})); });
   const nm = h('div', {class: 'nm'}), tx = h('div', {class: 'tx'});
   const dlg = h('div', {class: 'dlg', onclick: next}, nm, tx, h('div', {class: 'nx'}, '▼ 點一下繼續'));
-  // 工作室場景（還沒有 Gemini 背景圖時，用程式畫的布景）
-  const sparks = Array.from({length: 18}, (_, k) => h('i', {class: 'spark', style: `left:${Math.random() * 100}%;top:${Math.random() * 60}%;animation-delay:${(k * 0.37) % 3}s`}));
-  const set = h('div', {class: 'set'}, h('div', {class: 'win'}), h('div', {class: 'poster p1'}, '🍎'), h('div', {class: 'poster p2'}, '☄️'), h('div', {class: 'poster p3'}, '⭐'),
-    h('div', {class: 'desk d1'}, h('i', {class: 'mon'})), h('div', {class: 'desk d2'}, h('i', {class: 'mon'})), h('div', {class: 'arcade'}, h('i', {class: 'scr'})), h('div', {class: 'floor'}), sparks);
-  { const bg = new Image(); bg.onload = () => set.remove(); bg.src = '/img/bg/studio.webp'; }
-  const story = h('div', {class: 'scene story'}, set, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過 ⏭'));
+  const story = h('div', {class: 'scene story'}, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
   // 開場：電腦教室裡的舊卡帶發光，把人吸進去
   const intro = h('div', {class: 'intro2'}, h('div', {class: 'swirl'}, [1, 2, 3, 4].map(k => h('i', {style: `animation-delay:${k * -0.3}s`}))),
-    h('div', {class: 'cart'}, h('b', {}, '★'), h('span', {})), h('div', {class: 'itx'}, '咦？這片舊卡帶……在發光？'), h('div', {class: 'flash'}),
-    h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過 ⏭'));
+    h('div', {class: 'cart'}, h('b', {}), h('span', {})), h('div', {class: 'itx'}, '咦？這片舊卡帶……在發光？'), h('div', {class: 'flash'}),
+    h('button', {class: 'btn ghost small skip', onclick: () => finish()}, '跳過'));
   { const bg = new Image(); bg.onload = () => { intro.style.backgroundImage = 'url(/img/bg/intro-classroom.webp)'; intro.classList.add('hasbg'); }; bg.src = '/img/bg/intro-classroom.webp';
     const ci = new Image(); ci.onload = () => { const c = intro.querySelector('.cart'); c.innerHTML = ''; c.classList.add('img'); c.append(ci); }; ci.src = '/img/bg/intro-cart.webp'; }
   app.append(intro);
@@ -129,7 +125,7 @@ function showStory(lines, done) {
     if (typing) { clearInterval(typing); typing = null; tx.textContent = full; return; }
     i++; if (i >= lines.length) return finish();
     const l = lines[i]; full = fill(l.t); nm.textContent = CAST[l.who].name; tx.textContent = '';
-    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen', 'in-' + a.dataset.w); a.classList.toggle('on', on); if (on) { a.classList.remove('hop'); void a.offsetWidth; a.classList.add('hop'); } });
+    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen'); a.classList.toggle('on', on); });
     let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 35);
   }
 }
@@ -142,17 +138,17 @@ function showMap() {
   const app = setScreen();
   const nx = nextLevel();
   app.append(h('div', {class: 'hall'},
-    h('div', {class: 'top'}, h('span', {class: 'brand'}, '⭐ ' + STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, '🎬 重看開場'), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
     h('div', {class: 'hallin'},
-      h('div', {class: 'guide'}, av('kaka', 'bob'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
-        nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始 ▶'))
+      h('div', {class: 'guide'}, av('kaka'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
+        nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始'))
           : h('span', {}, '目前開放的關卡你都完成了！想拿更多星星，可以回去重玩。'))),
       h('div', {class: 'rooms'}, openUnits().map((u, ui) => {
         const got = u.levels.reduce((s, l) => s + lvStars(l.id), 0), max = u.levels.length * 3;
         const img = h('img', {src: `/img/rooms/${u.room}.webp`, alt: ''}); img.onerror = () => img.remove();
         const [c1, c2] = ROOM_COLOR[u.id];
         return h('section', {class: 'room', style: `--c1:${c1};--c2:${c2};animation-delay:${ui * 80}ms`},
-          h('div', {class: 'pic'}, h('em', {}, u.emoji), img, h('span', {class: 'no'}, `第 ${u.no} 單元`), h('span', {class: 'cust'}, av(u.who, 'sm'))),
+          h('div', {class: 'pic'}, img, h('span', {class: 'no'}, `第 ${u.no} 單元`), h('span', {class: 'cust'}, av(u.who, 'sm'))),
           h('div', {class: 'body'}, h('h2', {}, u.title), h('div', {class: 'sub'}, u.sub),
             h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(got / max * 100)}%`})),
             h('div', {class: 'lvs'}, u.levels.map((l, i) => {
@@ -193,14 +189,14 @@ function winScreen(ctx, stars, extra) {
   setTimeout(() => document.querySelectorAll('.confetti').forEach(x => x.remove()), 4000);
   const msg = stars === 3 ? '一次就做對，太厲害了！' : stars === 2 ? '做得很好！少看幾次提示就能拿滿三顆星。' : '完成就是進步！想拿更多星星可以再挑戰一次。';
   const ov = h('div', {class: 'overlay'}, h('div', {class: 'card win'},
-    h('h2', {}, '🎉 過關！'),
+    h('h2', {}, ic('trophy', 'big'), '過關！'),
     h('div', {class: 'bigstars'}, [1, 2, 3].map(n => h('span', {class: n <= stars ? 'on' : '', style: `animation-delay:${n * 180}ms`}, '★'))),
     h('div', {style: 'color:var(--mut)'}, msg),
     say(l.who, l.done, {mood: 'happy'}),
-    extra && extra.share ? h('div', {class: 'share'}, '🎮 你的作品試玩網址：', h('a', {href: '/play.html?id=' + extra.share, target: '_blank'}, location.origin + '/play.html?id=' + extra.share)) : null,
+    extra && extra.share ? h('div', {class: 'share'}, [ic('play'), '你的作品試玩網址：'], h('a', {href: '/play.html?id=' + extra.share, target: '_blank'}, location.origin + '/play.html?id=' + extra.share)) : null,
     h('div', {class: 'actions', style: 'justify-content:center'},
       h('button', {class: 'btn ghost', onclick: () => { ov.remove(); showMap(); }}, '回大廳'),
-      nx ? h('button', {class: 'btn', onclick: () => { ov.remove(); openLevel(nx.id); }}, '下一關 ▶') : null)));
+      nx ? h('button', {class: 'btn', onclick: () => { ov.remove(); openLevel(nx.id); }}, '下一關') : null)));
   document.body.append(ov);
 }
 
@@ -244,7 +240,7 @@ RUN.quiz = (ctx, box) => {
       if (b.classList.contains('right')) return;
       if (k !== Q.c) { b.classList.add('wrong', 'shake'); if (!tried) ctx.wrong++; tried = true; return; }
       b.classList.add('right'); opts.forEach(o => o.disabled = true);
-      why.replaceWith(h('div', {class: 'why'}, '💡 ' + Q.why, h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: () => { i++; if (i < l.qs.length) q(); else finish(ctx); }}, i + 1 < l.qs.length ? '下一題 ▶' : '完成 ✓'))));
+      why.replaceWith(h('div', {class: 'why'}, ic('hint'), Q.why, h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: () => { i++; if (i < l.qs.length) q(); else finish(ctx); }}, i + 1 < l.qs.length ? '下一題' : '完成 ✓'))));
     }
   }
   q();
@@ -255,8 +251,8 @@ RUN.map = (ctx, box) => {
   const qd = h('div', {class: 'qbox'}); let why = h('div');
   const A = {};
   const ui = h('div', {class: 'ui'},
-    h('div', {class: 'bar'}, '🧩 Scratch 工作台'),
-    A.tools = h('div', {class: 'tools'}, A.flag = h('span', {'data-k': 'flag', title: ''}, '🏁'), A.stop = h('span', {'data-k': 'stop'}, '🛑')),
+    h('div', {class: 'bar'}, 'Scratch 工作台'),
+    A.tools = h('div', {class: 'tools'}, A.flag = h('span', {'data-k': 'flag', html: FLAG_SVG}), A.stop = h('span', {'data-k': 'stop', html: STOP_SVG})),
     A.cats = h('div', {class: 'cats', 'data-k': 'cats'}, ['#4c97ff', '#9966ff', '#cf63cf', '#ffbf00', '#ffab19', '#5cb1d6', '#59c059', '#ff8c1a'].map(c => h('i', {style: 'background:' + c}))),
     A.blocks = h('div', {class: 'blocks', 'data-k': 'blocks'}, [90, 120, 70, 110, 100, 80].map((w, k) => h('i', {style: `width:${w}px;background:${['#4c97ff', '#4c97ff', '#9966ff', '#ffbf00', '#ffab19', '#59c059'][k]}`}))),
     A.code = h('div', {class: 'code', 'data-k': 'code'}, ''),
@@ -279,10 +275,10 @@ RUN.map = (ctx, box) => {
 
 RUN.ask = (ctx, box) => {
   const {l, u} = ctx;
-  const sheet = h('div', {class: 'sheet'}, h('h3', {}, '📋 需求單'));
+  const sheet = h('div', {class: 'sheet'}, h('h3', {}, ic('list'), '需求單'));
   const talk = h('div');
   const asked = new Set();
-  const sign = h('button', {class: 'btn leaf', disabled: true, onclick: () => finish(ctx, {asked: [...asked]})}, '✍️ 需求問清楚了，簽約！');
+  const sign = h('button', {class: 'btn leaf', disabled: true, onclick: () => finish(ctx, {asked: [...asked]})}, [ic('sign'), '需求問清楚了，簽約！']);
   const qs = l.qs.map((Q, k) => h('button', {class: 'qbtn', onclick: e => ask(k, e.currentTarget)}, Q.q));
   box.append(say('boss', l.boss, {size: 'sm'}), h('div', {class: 'askwrap', style: 'margin-top:12px'}, h('div', {}, h('h3', {style: 'margin:0 0 8px'}, '你想問什麼？'), h('div', {class: 'qs'}, qs), talk), h('div', {}, sheet, h('div', {class: 'actions'}, sign))));
   function ask(k, b) {
@@ -292,9 +288,9 @@ RUN.ask = (ctx, box) => {
     if (Q.bad) { ctx.wrong++; talk.append(h('div', {style: 'margin-top:8px'}, say('boss', Q.boss, {size: 'sm'}))); return; }
     sheet.append(h('div', {class: 'row'}, h('span', {class: 'tag'}, Q.tag), Q.a));
     const need = l.qs.filter(x => x.must).length, got = l.qs.filter((x, j) => x.must && asked.has(j)).length;
-    sign.disabled = got < need; sign.textContent = got < need ? `✍️ 還有 ${need - got} 件重要的事沒問` : '✍️ 需求問清楚了，簽約！';
+    sign.disabled = got < need; sign.textContent = got < need ? `還有 ${need - got} 件重要的事沒問` : '需求問清楚了，簽約！';
   }
-  sign.textContent = `✍️ 還有 ${l.qs.filter(x => x.must).length} 件重要的事沒問`;
+  sign.textContent = `還有 ${l.qs.filter(x => x.must).length} 件重要的事沒問`;
 };
 
 RUN.plan = (ctx, box) => {
@@ -304,7 +300,7 @@ RUN.plan = (ctx, box) => {
     const el = f.opts ? h('select', {}, f.opts.map(o => h('option', {value: o}, o))) : h('input', {placeholder: f.ph, maxlength: 60});
     if (old[f.k]) el.value = old[f.k]; inp[f.k] = el;
     return h('label', {}, f.t, el);
-  })), err, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: submit}, '📨 交出企劃單')));
+  })), err, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: submit}, [ic('send'), '交出企劃單'])));
   async function submit() {
     const plan = {}; for (const f of l.fields) plan[f.k] = inp[f.k].value.trim();
     const miss = l.fields.filter(f => !f.opts && plan[f.k].length < 2);
@@ -351,7 +347,7 @@ async function autosave(force, final = false, title = '') {
     const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title}});
     S.prog.works[BENCH.unit] = j.work; if (BENCH) { BENCH.dirty = false; BENCH.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}); }
     return j.work;
-  } catch (e) { if (BENCH) BENCH.savedEl.textContent = '⚠ 沒存到'; toast('存檔失敗：' + e.message); return null; }
+  } catch (e) { if (BENCH) BENCH.savedEl.textContent = '沒存到！'; toast('存檔失敗：' + e.message); return null; }
 }
 window.addEventListener('beforeunload', () => { if (BENCH && BENCH.dirty) autosave(true); });
 
@@ -401,7 +397,7 @@ function stepsBox(ctx, steps) {
       const el = h('div', {class: 'step' + (i === cur ? ' cur' : i < cur ? ' past' : '')}, h('span', {class: 'i'}, i < cur ? '✓' : i + 1),
         h('span', {class: 'tx'}, s.t, hintEl,
           i === cur ? h('span', {class: 'stepnav'},
-            s.hint ? h('button', {class: 'btn ghost small', onclick: () => { const k = ctx.l.id + ':' + i; if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; } hintEl.replaceWith(h('span', {class: 'h'}, '💡 ' + s.hint)); }}, '💡 提示') : null,
+            s.hint ? h('button', {class: 'btn ghost small', onclick: () => { const k = ctx.l.id + ':' + i; if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; } hintEl.replaceWith(h('span', {class: 'h'}, ic('hint'), s.hint)); }}, [ic('hint'), '提示']) : null,
             i < steps.length - 1 ? h('button', {class: 'btn small', onclick: () => { cur++; draw(); }}, '做好了，下一步') : null) : null));
       el.onclick = e => { if (e.target.closest('button')) return; if (i !== cur) { cur = i; draw(); } };
       box.append(el);
@@ -413,17 +409,17 @@ function stepsBox(ctx, steps) {
 function checkList(items, S0) {
   return h('div', {class: 'checks'}, items.map(it => {
     let ok = false, bad = null; try { ok = !!it.ok(S0); } catch (e) { ok = false; } try { bad = it.bad ? it.bad(S0) : null; } catch (e) { bad = null; }
-    return h('div', {class: 'ck ' + (S0 ? (ok ? 'ok' : 'no') : '')}, h('span', {class: 'm'}, S0 ? (ok ? '✅' : '❌') : '⬜'), h('span', {}, it.t, S0 && !ok ? h('span', {class: 'fix'}, '👉 ' + (bad || it.hint)) : null));
+    return h('div', {class: 'ck ' + (S0 ? (ok ? 'ok' : 'no') : '')}, mark(S0 ? (ok ? 'ok' : 'no') : ''), h('span', {}, it.t, S0 && !ok ? h('span', {class: 'fix'}, bad || it.hint) : null));
   }));
 }
 const allOk = (items, S0) => items.every(it => { try { return !!it.ok(S0); } catch (e) { return false; } });
 
 async function runTrial(ctx, trial, out) {
-  out.innerHTML = ''; out.append(h('div', {class: 'ck'}, '⏳ 試跑中……請等 ' + Math.ceil(trial.ms / 1000) + ' 秒，先不要動滑鼠和鍵盤。'));
+  out.innerHTML = ''; out.append(h('div', {class: 'ck'}, '試跑中……請等 ' + Math.ceil(trial.ms / 1000) + ' 秒，先不要動滑鼠和鍵盤。'));
   const T = await E.trial(trial);
   let ok = false; try { ok = trial.ok(T); } catch (e) { ok = false; }
   const hint = typeof trial.hint === 'function' ? trial.hint(T) : trial.hint;
-  out.innerHTML = ''; out.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, h('span', {class: 'm'}, ok ? '✅' : '❌'), h('span', {}, trial.t, !ok ? h('span', {class: 'fix'}, '👉 ' + hint) : null)));
+  out.innerHTML = ''; out.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, mark(ok ? 'ok' : 'no'), h('span', {}, trial.t, !ok ? h('span', {class: 'fix'}, hint) : null)));
   return ok;
 }
 
@@ -431,10 +427,10 @@ const PANEL = {};
 PANEL.code = (ctx, body) => {
   const {l} = ctx;
   const ckBox = h('div', {}, checkList(l.items, null)), trialBox = h('div', {style: 'margin-top:6px'});
-  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查作品');
-  put(body, l.intro ? h('div', {class: 'intro'}, '📖 ' + l.intro) : null,
-    h('h3', {}, '🪜 步驟'), stepsBox(ctx, l.steps),
-    h('h3', {}, '📋 驗收清單'), ckBox, trialBox,
+  const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '檢查作品']);
+  put(body, l.intro ? h('div', {class: 'intro'}, ic('book'), l.intro) : null,
+    h('h3', {}, ic('steps'), '步驟'), stepsBox(ctx, l.steps),
+    h('h3', {}, ic('list'), '驗收清單'), ckBox, trialBox,
     h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
     h('div', {class: 'note'}, ctx.fromOwn ? '目前載入的是你自己的作品（會自動存檔）。如果跳關、作品不完整，可以按「用起始作品」。' : '作品每分鐘自動存檔，離開時也會存。'));
   async function check() {
@@ -443,7 +439,7 @@ PANEL.code = (ctx, body) => {
     let ok = allOk(l.items, S0);
     if (ok && l.trial) ok = await runTrial(ctx, l.trial, trialBox);
     btn.disabled = false;
-    if (!ok) { ctx.wrong++; toast('還差一點！看看清單上 ❌ 的地方'); return; }
+    if (!ok) { ctx.wrong++; toast('還差一點！看看清單上打叉的地方'); return; }
     await autosave(true); stopBench(); finish(ctx);
   }
 };
@@ -452,17 +448,17 @@ PANEL.debug = (ctx, body) => {
   const {l} = ctx, B0 = l.bugs[ctx.bug];
   let shown = 0;
   const hintBox = h('div', {class: 'steps'});
-  const more = h('button', {class: 'btn ghost small', onclick: () => { if (shown >= B0.steps.length) return; ctx.hints++; shown++; draw(); }}, '💡 給我一個提示');
+  const more = h('button', {class: 'btn ghost small', onclick: () => { if (shown >= B0.steps.length) return; ctx.hints++; shown++; draw(); }}, [ic('hint'), '給我一個提示']);
   const res = h('div');
   function draw() { hintBox.innerHTML = ''; B0.steps.slice(0, shown).forEach((s, i) => hintBox.append(h('div', {class: 'step cur'}, h('span', {class: 'i'}, i + 1), h('span', {class: 'tx'}, s)))); more.disabled = shown >= B0.steps.length; }
-  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 修好了，檢查看看');
-  put(body, h('div', {class: 'bug'}, h('b', {}, '👾 客人回報的問題：'), h('div', {}, B0.sym)),
+  const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '修好了，檢查看看']);
+  put(body, h('div', {class: 'bug'}, h('b', {}, ic('bug-icon'), '客人回報的問題：'), h('div', {}, B0.sym)),
     h('div', {class: 'intro'}, '先按綠旗玩玩看，找出問題在哪裡。自己找到最厲害；真的找不到再看提示。'),
-    h('h3', {}, '🔎 提示'), hintBox, h('div', {class: 'actions'}, more), h('h3', {}, '📋 驗收'), res, h('div', {class: 'actions'}, btn));
+    h('h3', {}, ic('search'), '提示'), hintBox, h('div', {class: 'actions'}, more), h('h3', {}, ic('list'), '驗收'), res, h('div', {class: 'actions'}, btn));
   draw();
   function check() {
     const S0 = E.scan(); let ok = false; try { ok = B0.fixed(S0); } catch (e) { }
-    res.innerHTML = ''; res.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, h('span', {class: 'm'}, ok ? '✅' : '❌'), h('span', {}, ok ? '問題修好了！原因是：' + B0.why : '問題好像還在。再按綠旗玩一次，對照客人說的問題。')));
+    res.innerHTML = ''; res.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, mark(ok ? 'ok' : 'no'), h('span', {}, ok ? '問題修好了！原因是：' + B0.why : '問題好像還在。再按綠旗玩一次，對照客人說的問題。')));
     if (!ok) { ctx.wrong++; return; }
     stopBench(); setTimeout(() => finish(ctx, {bug: ctx.bug}), 900);
   }
@@ -471,18 +467,18 @@ PANEL.debug = (ctx, body) => {
 PANEL.power = (ctx, body) => {
   const {l} = ctx; let openK = null, S0 = null;
   const list = h('div', {class: 'mods'});
-  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查強化模組');
+  const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '檢查強化模組']);
   function draw() {
     list.innerHTML = '';
     l.mods.forEach(m => {
       let ok = false; try { ok = S0 ? m.ok(S0) : false; } catch (e) { }
       const el = h('div', {class: 'mod' + (openK === m.k ? ' open' : '') + (ok ? ' ok' : ''), onclick: () => { openK = openK === m.k ? null : m.k; if (openK) { const k = l.id + ':' + m.k; if (!ctx.hinted.has(k)) ctx.hinted.add(k); } draw(); }},
-        h('b', {}, `${m.icon} ${m.t} ${ok ? '✅' : ''}`), h('p', {}, m.d),
+        h('b', {}, ic('mod-' + m.k), m.t, ok ? mark('ok') : null), h('p', {}, m.d),
         openK === m.k ? h('ol', {}, m.steps.map(s => h('li', {}, s))) : h('p', {style: 'color:var(--sky2)'}, '點我看做法 ▾'));
       list.append(el);
     });
   }
-  put(body, say('boss', l.boss, {size: 'sm'}), h('h3', {}, '🧩 強化模組（挑一個以上）'), list, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
+  put(body, say('boss', l.boss, {size: 'sm'}), h('h3', {}, ic('puzzle'), '強化模組（挑一個以上）'), list, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
     h('div', {class: 'note'}, '起始作品是完成版的接水果，你可以直接在上面加功能。'));
   draw();
   async function check() {
@@ -496,9 +492,9 @@ PANEL.power = (ctx, body) => {
 PANEL.free = (ctx, body) => {
   const {l} = ctx, plan = S.prog.plan || {};
   const ckBox = h('div', {}, checkList(l.items, null));
-  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查我的遊戲');
-  put(body, plan.name ? h('div', {class: 'sheet'}, h('h3', {}, '📋 我的企劃單：' + plan.name), ['player', 'things', 'rule', 'end'].map((k, i) => h('div', {}, h('span', {class: 'tag'}, ['控制', '場上', '規則', '輸贏'][i]), plan[k] || ''))) : h('div', {class: 'intro'}, '還沒寫企劃單，建議先回上一關寫好。'),
-    h('h3', {}, `📋 自動檢查（至少完成 ${l.need} 項）`), ckBox, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 重新開始')));
+  const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '檢查我的遊戲']);
+  put(body, plan.name ? h('div', {class: 'sheet'}, h('h3', {}, ic('list'), '我的企劃單：' + plan.name), ['player', 'things', 'rule', 'end'].map((k, i) => h('div', {}, h('span', {class: 'tag'}, ['控制', '場上', '規則', '輸贏'][i]), plan[k] || ''))) : h('div', {class: 'intro'}, '還沒寫企劃單，建議先回上一關寫好。'),
+    h('h3', {}, ic('list'), `自動檢查（至少完成 ${l.need} 項）`), ckBox, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 重新開始')));
   async function check() {
     const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
     const n = l.items.filter(it => { try { return it.ok(S0); } catch (e) { return false; } }).length;
@@ -510,18 +506,18 @@ PANEL.free = (ctx, body) => {
 function selfBox(list) { const box = h('div', {class: 'selfck'}, list.map(t => h('label', {}, h('input', {type: 'checkbox'}), h('span', {}, t)))); box.allChecked = () => [...box.querySelectorAll('input')].every(x => x.checked); return box; }
 PANEL.test = (ctx, body) => {
   const {l} = ctx, sb = selfBox(l.self), ckBox = h('div', {}, checkList(l.items, null));
-  put(body, h('h3', {}, '🎮 自己試玩，確認後打勾'), sb, h('h3', {}, '🤖 卡卡幫你檢查'), ckBox, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: check}, '✅ 試玩完成')));
+  put(body, h('h3', {}, ic('play'), '自己試玩，確認後打勾'), sb, h('h3', {}, ic('kaka-ic'), '卡卡幫你檢查'), ckBox, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '試玩完成'])));
   async function check() {
     const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
     if (!sb.allChecked()) { toast('每一項都要自己試玩確認，再打勾'); return; }
-    if (!allOk(l.items, S0)) { ctx.wrong++; toast('卡卡發現還有問題，看看 ❌ 的地方'); return; }
+    if (!allOk(l.items, S0)) { ctx.wrong++; toast('卡卡發現還有問題，看看打叉的地方'); return; }
     await autosave(true); stopBench(); finish(ctx);
   }
 };
 PANEL.deliver = (ctx, body) => {
   const {l, u} = ctx, sb = selfBox(l.self);
-  const btn = h('button', {class: 'btn', onclick: go}, '📦 交貨');
-  put(body, h('h3', {}, '✅ 交貨前自我檢查'), sb, h('div', {class: 'actions'}, btn), h('div', {class: 'note'}, '交貨後老師就看得到你的作品，你也會拿到一個試玩網址。交貨之後還是可以繼續改，再交一次就會更新。'));
+  const btn = h('button', {class: 'btn', onclick: go}, ic('deliver'), '交貨');
+  put(body, h('h3', {}, ic('check'), '交貨前自我檢查'), sb, h('div', {class: 'actions'}, btn), h('div', {class: 'note'}, '交貨後老師就看得到你的作品，你也會拿到一個試玩網址。交貨之後還是可以繼續改，再交一次就會更新。'));
   async function go() {
     if (!sb.allChecked()) { toast('先自己玩一次，每一項都打勾'); return; }
     const S0 = E.scan();
@@ -529,7 +525,7 @@ PANEL.deliver = (ctx, body) => {
     btn.disabled = true; btn.textContent = '交貨中…';
     const title = u.id === 'u4' ? ((S.prog.plan || {}).name || '我的遊戲') : u.projectName;
     const w = await autosave(true, true, title);
-    if (!w) { btn.disabled = false; btn.textContent = '📦 再交一次'; return; }
+    if (!w) { btn.disabled = false; btn.textContent = '再交一次'; return; }
     stopBench(); finish(ctx, {share: w.share});
   }
 };

@@ -6,6 +6,7 @@ function h(tag, attrs, ...kids) {
   kids.flat(9).forEach(c => { if (c === null || c === undefined || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); });
   return el;
 }
+function ic(n) { const i = h('img', {class: 'ic', src: `/img/ui/${n}.webp`, alt: ''}); i.onerror = () => i.remove(); return i; }
 let tok = localStorage.getItem('sq-ttok'), ME = null, view = 'prog', curCls = localStorage.getItem('sq-tcls') || '', curUnit = 'u1';
 async function api(a, {method = 'GET', body, query = ''} = {}) {
   const r = await fetch(`/api/t?a=${a}${query}`, {method, headers: {'Content-Type': 'application/json', ...(tok ? {Authorization: 'Bearer ' + tok} : {})}, body: body ? JSON.stringify(body) : undefined});
@@ -32,12 +33,12 @@ async function start() {
   draw();
 }
 function draw() {
-  const items = [['prog', '📊 學習進度'], ['open', '🔓 單元開放'], ['roster', '🧑‍🎓 班級名單']].concat(ME.role === 'admin' ? [['acc', '🔑 老師帳號']] : []).concat([['pw', '⚙️ 我的密碼']]);
-  const menu = h('div', {class: 'menu'}, items.map(([k, t]) => h('button', {class: view === k ? 'on' : '', onclick: () => { view = k; draw(); }}, t)),
+  const items = [['prog', '學習進度', 'chart'], ['open', '單元開放', 'unlock'], ['roster', '班級名單', 'students']].concat(ME.role === 'admin' ? [['acc', '老師帳號', 'key']] : []).concat([['pw', '我的密碼', 'gear']]);
+  const menu = h('div', {class: 'menu'}, items.map(([k, t, i]) => h('button', {class: view === k ? 'on' : '', onclick: () => { view = k; draw(); }}, ic(i), t)),
     view === 'prog' ? [h('div', {class: 'grp'}, '單元'), UNITS.map(u => h('button', {class: curUnit === u.id ? 'on' : '', onclick: () => { curUnit = u.id; draw(); }}, `${u.no}. ${u.title}`))] : null);
   const main = h('div', {class: 'main'});
   $('#root').innerHTML = ''; $('#root').append(h('div', {class: 'tw'}, menu, main));
-  if (ME.adminDefault) main.append(h('div', {class: 'card', style: 'background:#fff3cf;margin-bottom:12px'}, '⚠️ 管理員還在用初始密碼，請到「我的密碼」改掉。'));
+  if (ME.adminDefault) main.append(h('div', {class: 'card', style: 'background:#fff3cf;margin-bottom:12px'}, ic('warning'), '管理員還在用初始密碼，請到「我的密碼」改掉。'));
   VIEWS[view](main);
 }
 function clsPicker(onchange) {
@@ -53,7 +54,7 @@ const VIEWS = {};
 VIEWS.prog = async main => {
   const u = UNITS.find(x => x.id === curUnit);
   const box = h('div', {}, '讀取中…');
-  main.append(h('h2', {}, `第 ${u.no} 單元：${u.title}`), h('div', {class: 'row'}, clsPicker(() => draw()), h('button', {class: 'btn ghost small', onclick: () => draw()}, '↻ 重新整理'), h('button', {class: 'btn ghost small', onclick: () => csv()}, '⬇ 下載全部成績 CSV')), box);
+  main.append(h('h2', {}, `第 ${u.no} 單元：${u.title}`), h('div', {class: 'row'}, clsPicker(() => draw()), h('button', {class: 'btn ghost small', onclick: () => draw()}, '重新整理'), h('button', {class: 'btn ghost small', onclick: () => csv()}, [ic('download'), '下載全部成績 CSV'])), box);
   if (!curCls) return;
   let d; try { d = await api('class', {query: '&cls=' + encodeURIComponent(curCls)}); } catch (e) { box.textContent = e.message; return; }
   window.__cls = d;
@@ -70,7 +71,7 @@ VIEWS.prog = async main => {
         return h('tr', {}, h('td', {}, s.seat), h('td', {class: 'nm'}, s.name),
           u.levels.map(l => { const r = P.levels[l.id]; return h('td', {title: r ? `嘗試 ${r.tries || 1} 次・錯 ${r.wrong || 0}・提示 ${r.hints || 0}・${fmtMs(r.ms)}・${fmtT(r.at)}${r.extra && r.extra.mods ? '・模組 ' + r.extra.mods.join('、') : ''}${r.extra && r.extra.bug ? '・Bug ' + r.extra.bug : ''}` : '還沒做'}, stars(r && r.stars)); }),
           h('td', {}, tot), u.id === 'u4' ? h('td', {style: 'text-align:left;white-space:normal;min-width:160px', title: P.plan ? Object.values(P.plan).join(' / ') : ''}, P.plan && P.plan.name ? `${P.plan.name}（${P.plan.type || ''}）` : '') : null,
-          hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, '▶ 試玩'), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
+          hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
       }))));
 };
 function csv() {
@@ -82,7 +83,7 @@ function csv() {
 }
 
 VIEWS.open = async main => {
-  main.append(h('h2', {}, '🔓 單元開放'), h('p', {class: 'note'}, '沒有開放的單元，學生畫面上完全看不到。上課前把要上的單元打勾即可。'));
+  main.append(h('h2', {}, '單元開放'), h('p', {class: 'note'}, '沒有開放的單元，學生畫面上完全看不到。上課前把要上的單元打勾即可。'));
   let o; try { o = await api('open'); } catch (e) { main.append(e.message); return; }
   Object.keys(o).forEach(c => {
     const box = h('div', {class: 'unitbox'}, UNITS.map(u => { const cb = h('input', {type: 'checkbox'}); cb.checked = o[c].includes(u.id); cb.onchange = save; return h('label', {}, cb, `${u.no}. ${u.title}`); }));
@@ -94,7 +95,7 @@ VIEWS.open = async main => {
 function toast(t) { let el = $('#toast'); if (!el) { el = h('div', {id: 'toast'}); document.body.append(el); } el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2400); }
 
 VIEWS.roster = async main => {
-  main.append(h('h2', {}, '🧑‍🎓 班級名單'));
+  main.append(h('h2', {}, '班級名單'));
   let r; try { r = await api('roster'); } catch (e) { main.append(e.message); return; }
   const by = {}; r.entries.forEach(e => { (by[e.cls] = by[e.cls] || []).push(e); });
   const list = h('div', {class: 'card', style: 'margin-bottom:14px'}, h('h3', {style: 'margin-top:0'}, '目前的班級'),
@@ -140,7 +141,7 @@ async function pdfText(f) {
 }
 
 VIEWS.acc = main => {
-  main.append(h('h2', {}, '🔑 老師帳號'), h('p', {class: 'note'}, '由管理員建立老師帳號，再把班級指定給老師。老師登入後只看得到自己的班級。'));
+  main.append(h('h2', {}, '老師帳號'), h('p', {class: 'note'}, '由管理員建立老師帳號，再把班級指定給老師。老師登入後只看得到自己的班級。'));
   const id = h('input', {placeholder: '帳號（英文小寫）'}), nm = h('input', {placeholder: '顯示名稱，例如 王老師'}), pw = h('input', {placeholder: '初始密碼（至少 6 字）'}), err = h('div', {class: 'err'});
   const call = async body => { err.textContent = ''; try { await api('teacher', {method: 'POST', body}); ME = await api('me'); draw(); toast('已更新'); } catch (e) { err.textContent = e.message; } };
   main.append(h('div', {class: 'card', style: 'margin-bottom:14px'}, h('h3', {style: 'margin-top:0'}, '新增老師'), h('div', {class: 'row'}, id, nm, pw, h('button', {class: 'btn small', onclick: () => call({op: 'add', id: id.value, name: nm.value, pw: pw.value})}, '新增')), err));
@@ -151,7 +152,7 @@ VIEWS.acc = main => {
 };
 VIEWS.pw = main => {
   const op = h('input', {type: 'password', placeholder: '舊密碼'}), np = h('input', {type: 'password', placeholder: '新密碼（至少 6 字）'}), err = h('div', {class: 'err'});
-  main.append(h('h2', {}, '⚙️ 我的密碼'), h('div', {class: 'card lg', style: 'margin:0'}, op, np, err, h('button', {class: 'btn', onclick: async () => { try { await api('pw', {method: 'POST', body: {op: op.value, np: np.value}}); toast('密碼已更新'); ME = await api('me'); draw(); } catch (e) { err.textContent = e.message; } }}, '更新密碼')));
+  main.append(h('h2', {}, '我的密碼'), h('div', {class: 'card lg', style: 'margin:0'}, op, np, err, h('button', {class: 'btn', onclick: async () => { try { await api('pw', {method: 'POST', body: {op: op.value, np: np.value}}); toast('密碼已更新'); ME = await api('me'); draw(); } catch (e) { err.textContent = e.message; } }}, '更新密碼')));
 };
 
 if (tok) start(); else login();
