@@ -1,0 +1,523 @@
+import {UNITS, LEVEL, CAST, OPENING, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
+import * as E from './editor.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  kids.flat(9).forEach(c => { if (c === null || c === undefined || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  return el;
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2600); }
+const put = (el, ...k) => el.append(...k.flat(9).filter(x => x !== null && x !== undefined && x !== false));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- 頭像：有 Gemini 的圖就用圖，沒有就用表情符號 ---------- */
+function av(who, cls = '', mood = '') {
+  const c = CAST[who] || CAST.boss;
+  const el = h('span', {class: 'av ' + cls, title: c.name}, h('em', {}, c.emoji));
+  if (c.img) {
+    const img = h('img', {alt: c.name, src: `/img/chars/${c.img}${mood ? '-' + mood : ''}.webp`});
+    img.onload = () => { el.firstChild.style.display = 'none'; };
+    img.onerror = () => { if (mood) { img.onerror = () => img.remove(); img.src = `/img/chars/${c.img}.webp`; } else img.remove(); };
+    el.append(img);
+  }
+  return el;
+}
+const fill = t => String(t).replace(/\{name\}/g, S.me ? S.me.name : '');
+function say(who, text, opt = {}) {
+  return h('div', {class: 'say'}, av(who, opt.size || '', opt.mood), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, CAST[who].name), h('span', {html: fill(text)})));
+}
+
+/* ---------- 狀態與 API ---------- */
+const S = {tok: localStorage.getItem('sq-tok'), me: null, prog: null, open: []};
+async function api(a, {method = 'GET', body, query = ''} = {}) {
+  const r = await fetch(`/api/s?a=${a}${query}`, {method, headers: {'Content-Type': 'application/json', ...(S.tok ? {Authorization: 'Bearer ' + S.tok} : {})}, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401 && a !== 'login') { logout(); throw new Error('請重新登入'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || '連線失敗，請再試一次');
+  return j;
+}
+function logout() { localStorage.removeItem('sq-tok'); S.tok = null; S.me = null; showLogin(); }
+const totalStars = () => Object.values(S.prog.levels).reduce((s, x) => s + (x.stars || 0), 0);
+const lvStars = id => (S.prog.levels[id] || {}).stars || 0;
+const openUnits = () => UNITS.filter(u => S.open.includes(u.id));
+
+function setScreen(cls = '') {
+  document.body.className = cls;
+  E.stopAll();
+  // 編輯器不要跟著頁面被清掉，先收起來
+  const host = document.getElementById('scratchHost'); if (host) { document.body.append(host); host.style.display = 'none'; }
+  const app = $('#app'); app.innerHTML = '';
+  return app;
+}
+
+/* ================= 登入 ================= */
+async function showLogin() {
+  const app = setScreen();
+  const err = h('div', {class: 'err'}), cls = h('select', {}), stu = h('select', {}), pw = h('input', {value: 'thes', autocomplete: 'off', inputmode: 'latin'});
+  const go = h('button', {class: 'btn', onclick: doLogin}, '進入工作室');
+  app.append(h('div', {class: 'scene login'}, h('div', {class: 'card loginbox'},
+    av('kaka', 'big bob'),
+    h('h1', {class: 'logo'}, STUDIO, h('small', {}, 'Scratch 遊戲設計小學徒')),
+    h('label', {}, '班級', cls), h('label', {}, '我的名字', stu), h('label', {}, '密碼（thes＋學號）', pw),
+    err, go, h('br'), h('a', {class: 'tlink', href: '/teacher.html'}, '老師後台'))));
+  let classes = [];
+  try { classes = (await api('roster')).classes; } catch (e) { err.textContent = e.message; }
+  if (!classes.length) { err.textContent = err.textContent || '老師還沒有建立班級名單。'; }
+  const last = JSON.parse(localStorage.getItem('sq-last') || '{}');
+  cls.append(h('option', {value: ''}, '請選班級'), ...classes.map(c => h('option', {value: c.cls}, c.cls)));
+  const fillStu = () => { stu.innerHTML = ''; const c = classes.find(x => x.cls === cls.value); stu.append(h('option', {value: ''}, c ? '請選名字' : '先選班級'), ...(c ? c.students.map(s => h('option', {value: s.seat}, `${s.seat} 號 ${s.name}`)) : [])); };
+  cls.onchange = () => { fillStu(); err.textContent = ''; };
+  if (last.cls && classes.some(c => c.cls === last.cls)) { cls.value = last.cls; fillStu(); }
+  else fillStu();
+  pw.onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+  pw.onfocus = () => { const v = pw.value; pw.setSelectionRange(v.length, v.length); };
+  async function doLogin() {
+    err.textContent = ''; if (!cls.value || !stu.value) { err.textContent = '請先選班級和名字'; return; }
+    go.disabled = true;
+    try {
+      const r = await api('login', {method: 'POST', body: {cls: cls.value, seat: stu.value, pw: pw.value}});
+      S.tok = r.token; localStorage.setItem('sq-tok', r.token); localStorage.setItem('sq-last', JSON.stringify({cls: cls.value}));
+      await boot();
+    } catch (e) { err.textContent = e.message; go.disabled = false; pw.classList.add('shake'); setTimeout(() => pw.classList.remove('shake'), 400); }
+  }
+}
+
+async function boot() {
+  try {
+    const r = await api('me');
+    S.me = {name: r.name, cls: r.cls, seat: r.seat}; S.prog = r.prog; S.open = r.open;
+    E.preload();
+    if (!S.prog.seen.opening) showStory(OPENING, async () => { S.prog.seen.opening = 1; api('prog', {method: 'POST', body: {seen: {opening: 1}}}).catch(() => { }); showMap(); });
+    else showMap();
+  } catch (e) { if (S.tok) { toast(e.message); } showLogin(); }
+}
+
+/* ================= 開場故事（2D 動畫對話） ================= */
+function showStory(lines, done) {
+  const app = setScreen();
+  const who = [...new Set(lines.map(l => l.who))];
+  const actors = who.map(w => { const c = CAST[w]; const a = h('div', {class: 'actor', 'data-w': w}, h('em', {}, c.emoji)); if (c.img) { const i = h('img', {src: `/img/chars/${c.img}-full.webp`, alt: c.name}); i.onload = () => a.firstChild.remove(); i.onerror = () => i.remove(); a.append(i); } return a; });
+  const nm = h('div', {class: 'nm'}), tx = h('div', {class: 'tx'});
+  const dlg = h('div', {class: 'dlg', onclick: next}, nm, tx, h('div', {class: 'nx'}, '▼ 點一下繼續'));
+  app.append(h('div', {class: 'scene story'}, h('div', {class: 'actors'}, actors), dlg, h('button', {class: 'btn ghost small skip', onclick: () => done()}, '跳過 ⏭')));
+  let i = -1, typing = null, full = '';
+  function next() {
+    if (typing) { clearInterval(typing); typing = null; tx.textContent = full; return; }
+    i++; if (i >= lines.length) return done();
+    const l = lines[i]; full = fill(l.t); nm.textContent = CAST[l.who].name; tx.textContent = '';
+    actors.forEach(a => { const on = a.dataset.w === l.who; if (on && !a.classList.contains('seen')) a.classList.add('enter', 'seen'); a.classList.toggle('on', on); });
+    let k = 0; typing = setInterval(() => { tx.textContent = full.slice(0, ++k); if (k >= full.length) { clearInterval(typing); typing = null; } }, 35);
+  }
+  next();
+}
+
+/* ================= 工作室大廳（單元地圖） ================= */
+const ROOM_COLOR = {u1: ['#ffd08a', '#ff9e6b'], u2: ['#bfe9a8', '#5fc48a'], u3: ['#9fb2ff', '#4b3f9e'], u4: ['#ffc2dc', '#c86fd1']};
+function nextLevel() { for (const u of openUnits()) for (const l of u.levels) if (!lvStars(l.id)) return {u, l}; return null; }
+function showMap() {
+  const app = setScreen();
+  const nx = nextLevel();
+  app.append(h('div', {class: 'hall'},
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, '⭐ ' + STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'hallin'},
+      h('div', {class: 'guide'}, av('kaka', 'bob'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
+        nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始 ▶'))
+          : h('span', {}, '目前開放的關卡你都完成了！想拿更多星星，可以回去重玩。'))),
+      h('div', {class: 'rooms'}, openUnits().map((u, ui) => {
+        const got = u.levels.reduce((s, l) => s + lvStars(l.id), 0), max = u.levels.length * 3;
+        const img = h('img', {src: `/img/rooms/${u.room}.webp`, alt: ''}); img.onerror = () => img.remove();
+        const [c1, c2] = ROOM_COLOR[u.id];
+        return h('section', {class: 'room', style: `--c1:${c1};--c2:${c2};animation-delay:${ui * 80}ms`},
+          h('div', {class: 'pic'}, h('em', {}, u.emoji), img, h('span', {class: 'no'}, `第 ${u.no} 單元`), h('span', {class: 'cust'}, av(u.who, 'sm'))),
+          h('div', {class: 'body'}, h('h2', {}, u.title), h('div', {class: 'sub'}, u.sub),
+            h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(got / max * 100)}%`})),
+            h('div', {class: 'lvs'}, u.levels.map((l, i) => {
+              const st = lvStars(l.id);
+              return h('button', {class: 'lv' + (st ? ' done' : '') + (nx && nx.l.id === l.id ? ' next' : ''), onclick: () => openLevel(l.id)},
+                h('span', {class: 'n'}, st ? '✓' : `${u.no}-${i + 1}`), h('span', {class: 't'}, l.title, h('span', {class: 'k'}, TYPE_LABEL[l.type])),
+                h('span', {class: 's', html: [1, 2, 3].map(n => n <= st ? '<b>★</b>' : '★').join('')}));
+            }))));
+      })),
+      !openUnits().length ? h('div', {class: 'card'}, '老師還沒有開放單元，請等老師開放。') : null)));
+}
+const TYPE_LABEL = {sort: '分類任務', quiz: '小測驗', map: '找一找', code: '做做看', ask: '問需求', debug: '抓 Bug', power: '追加需求', deliver: '交貨', plan: '企劃單', free: '自由創作', test: '試玩檢查'};
+
+/* ================= 關卡共用 ================= */
+function openLevel(id) {
+  const f = LEVEL(id); if (!f || !S.open.includes(f.u.id)) return showMap();
+  const ctx = {u: f.u, l: f.l, t0: Date.now(), wrong: 0, hints: 0, hinted: new Set()};
+  if (EDITOR_TYPES.includes(f.l.type)) return bench(ctx);
+  const app = setScreen('inlevel');
+  const no = f.u.levels.indexOf(f.l) + 1;
+  app.append(h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: showMap}, '← 回大廳'), h('span', {class: 'title'}, `${f.u.no}-${no} ${f.l.title}`), h('span', {class: 'chip'}, '★ ' + totalStars())));
+  const stage = h('div', {class: 'stage'}); app.append(stage);
+  stage.append(say(f.l.who, f.l.ask, {size: 'big'}));
+  const box = h('div', {class: 'card task'}); stage.append(box);
+  RUN[f.l.type](ctx, box, stage);
+}
+
+async function finish(ctx, extra) {
+  const stars = starsFor(ctx), id = ctx.l.id, before = lvStars(id);
+  const body = {id, stars, wrong: ctx.wrong, hints: ctx.hints, ms: Date.now() - ctx.t0, extra};
+  try { const r = await api('prog', {method: 'POST', body}); S.prog = r.prog; }
+  catch (e) { toast('成績沒有存到：' + e.message); S.prog.levels[id] = {...(S.prog.levels[id] || {}), stars: Math.max(stars, before)}; }
+  winScreen(ctx, stars, extra);
+}
+function winScreen(ctx, stars, extra) {
+  const {u, l} = ctx, i = u.levels.indexOf(l), nx = u.levels[i + 1];
+  for (let k = 0; k < 40; k++) document.body.append(h('i', {class: 'confetti', style: `left:${Math.random() * 100}vw;background:${['#ffc83d', '#ff6b9d', '#5bb8ff', '#4cc38a', '#ff8a3d'][k % 5]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`}));
+  setTimeout(() => document.querySelectorAll('.confetti').forEach(x => x.remove()), 4000);
+  const msg = stars === 3 ? '一次就做對，太厲害了！' : stars === 2 ? '做得很好！少看幾次提示就能拿滿三顆星。' : '完成就是進步！想拿更多星星可以再挑戰一次。';
+  const ov = h('div', {class: 'overlay'}, h('div', {class: 'card win'},
+    h('h2', {}, '🎉 過關！'),
+    h('div', {class: 'bigstars'}, [1, 2, 3].map(n => h('span', {class: n <= stars ? 'on' : '', style: `animation-delay:${n * 180}ms`}, '★'))),
+    h('div', {style: 'color:var(--mut)'}, msg),
+    say(l.who, l.done, {mood: 'happy'}),
+    extra && extra.share ? h('div', {class: 'share'}, '🎮 你的作品試玩網址：', h('a', {href: '/play.html?id=' + extra.share, target: '_blank'}, location.origin + '/play.html?id=' + extra.share)) : null,
+    h('div', {class: 'actions', style: 'justify-content:center'},
+      h('button', {class: 'btn ghost', onclick: () => { ov.remove(); showMap(); }}, '回大廳'),
+      nx ? h('button', {class: 'btn', onclick: () => { ov.remove(); openLevel(nx.id); }}, '下一關 ▶') : null)));
+  document.body.append(ov);
+}
+
+/* ================= 非編輯器關卡 ================= */
+const RUN = {};
+
+RUN.sort = (ctx, box) => {
+  const {l} = ctx; let r = 0;
+  function round() {
+    box.innerHTML = '';
+    const R = l.rounds[r]; let sel = null, left = R.cards.length;
+    const pool = h('div', {class: 'pool'});
+    const bins = l.bins.map((b, bi) => h('div', {class: 'bin', onclick: () => drop(bi)}, h('h4', {}, b)));
+    box.append(h('div', {class: 'prog'}, l.rounds.map((_, k) => h('i', {class: k < r ? 'ok' : k === r ? 'on' : ''}))),
+      h('div', {class: 'game'}, R.game), h('p', {style: 'text-align:center;margin:0 0 8px;color:var(--mut)'}, '先點一張卡片，再點它屬於的格子。'), pool, h('div', {class: 'bins'}, bins));
+    shuffle(R.cards).forEach(([t, ans], k) => {
+      const c = h('button', {class: 'cardx', style: `animation-delay:${k * 70}ms`, onclick: () => { pool.querySelectorAll('.cardx').forEach(x => x.classList.remove('sel')); c.classList.add('sel'); sel = {c, t, ans}; bins.forEach(b => b.classList.add('armed')); }}, t);
+      pool.append(c);
+    });
+    function drop(bi) {
+      if (!sel) return toast('先點上面的一張卡片');
+      if (sel.ans === bi) {
+        bins[bi].append(h('div', {class: 'cardx ok'}, '✓ ' + sel.t)); sel.c.remove(); sel = null; left--;
+        bins.forEach(b => b.classList.remove('armed'));
+        if (!left) setTimeout(() => { r++; if (r < l.rounds.length) round(); else finish(ctx); }, 600);
+      } else { ctx.wrong++; bins[bi].classList.add('shake'); setTimeout(() => bins[bi].classList.remove('shake'), 400); toast('再想想看，這張卡片在說哪一件事？'); }
+    }
+  }
+  round();
+};
+
+RUN.quiz = (ctx, box) => {
+  const {l} = ctx; let i = 0;
+  function q() {
+    box.innerHTML = '';
+    const Q = l.qs[i]; let tried = false;
+    const why = h('div');
+    const opts = Q.a.map((a, k) => h('button', {class: 'opt', onclick: () => pick(k, opts[k])}, a));
+    box.append(h('div', {class: 'prog'}, l.qs.map((_, k) => h('i', {class: k < i ? 'ok' : k === i ? 'on' : ''}))), h('div', {class: 'qbox'}, `第 ${i + 1} 題：${Q.q}`), h('div', {class: 'opts'}, opts), why);
+    function pick(k, b) {
+      if (b.classList.contains('right')) return;
+      if (k !== Q.c) { b.classList.add('wrong', 'shake'); if (!tried) ctx.wrong++; tried = true; return; }
+      b.classList.add('right'); opts.forEach(o => o.disabled = true);
+      why.replaceWith(h('div', {class: 'why'}, '💡 ' + Q.why, h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: () => { i++; if (i < l.qs.length) q(); else finish(ctx); }}, i + 1 < l.qs.length ? '下一題 ▶' : '完成 ✓'))));
+    }
+  }
+  q();
+};
+
+RUN.map = (ctx, box) => {
+  const {l} = ctx; let i = 0;
+  const qd = h('div', {class: 'qbox'}); let why = h('div');
+  const A = {};
+  const ui = h('div', {class: 'ui'},
+    h('div', {class: 'bar'}, '🧩 Scratch 工作台'),
+    A.tools = h('div', {class: 'tools'}, A.flag = h('span', {'data-k': 'flag', title: ''}, '🏁'), A.stop = h('span', {'data-k': 'stop'}, '🛑')),
+    A.cats = h('div', {class: 'cats', 'data-k': 'cats'}, ['#4c97ff', '#9966ff', '#cf63cf', '#ffbf00', '#ffab19', '#5cb1d6', '#59c059', '#ff8c1a'].map(c => h('i', {style: 'background:' + c}))),
+    A.blocks = h('div', {class: 'blocks', 'data-k': 'blocks'}, [90, 120, 70, 110, 100, 80].map((w, k) => h('i', {style: `width:${w}px;background:${['#4c97ff', '#4c97ff', '#9966ff', '#ffbf00', '#ffab19', '#59c059'][k]}`}))),
+    A.code = h('div', {class: 'code', 'data-k': 'code'}, ''),
+    A.stage = h('div', {class: 'stg', 'data-k': 'stage'}, ''),
+    A.sprites = h('div', {class: 'spr', 'data-k': 'sprites'}, ''));
+  ui.addEventListener('click', e => {
+    const t = e.target.closest('[data-k]'); if (!t) return;
+    const S0 = l.spots[i]; if (!S0) return;
+    if (t.dataset.k === S0.k) {
+      t.classList.add('hit'); t.textContent = t.textContent || ''; if (!t.querySelector('i') && !['flag', 'stop'].includes(S0.k)) t.textContent = NAMES[S0.k];
+      why.replaceWith(why = h('div', {class: 'why'}, '✓ ' + S0.why)); i++;
+      if (i < l.spots.length) setTimeout(() => { qd.textContent = `${i + 1}/${l.spots.length}　${l.spots[i].q}`; }, 300);
+      else { qd.textContent = '全部找到了！'; setTimeout(() => finish(ctx), 900); }
+    } else { ctx.wrong++; t.classList.add('miss'); setTimeout(() => t.classList.remove('miss'), 400); }
+  });
+  const NAMES = {stage: '舞台', sprites: '角色區', code: '程式區'};
+  qd.textContent = `1/${l.spots.length}　${l.spots[0].q}`;
+  box.append(qd, ui, why);
+};
+
+RUN.ask = (ctx, box) => {
+  const {l, u} = ctx;
+  const sheet = h('div', {class: 'sheet'}, h('h3', {}, '📋 需求單'));
+  const talk = h('div');
+  const asked = new Set();
+  const sign = h('button', {class: 'btn leaf', disabled: true, onclick: () => finish(ctx, {asked: [...asked]})}, '✍️ 需求問清楚了，簽約！');
+  const qs = l.qs.map((Q, k) => h('button', {class: 'qbtn', onclick: e => ask(k, e.currentTarget)}, Q.q));
+  box.append(say('boss', l.boss, {size: 'sm'}), h('div', {class: 'askwrap', style: 'margin-top:12px'}, h('div', {}, h('h3', {style: 'margin:0 0 8px'}, '你想問什麼？'), h('div', {class: 'qs'}, qs), talk), h('div', {}, sheet, h('div', {class: 'actions'}, sign))));
+  function ask(k, b) {
+    const Q = l.qs[k]; if (asked.has(k)) return;
+    asked.add(k); b.classList.add('asked');
+    talk.innerHTML = ''; talk.append(h('div', {style: 'margin-top:10px'}, say(u.who, Q.a, {size: 'sm'})));
+    if (Q.bad) { ctx.wrong++; talk.append(h('div', {style: 'margin-top:8px'}, say('boss', Q.boss, {size: 'sm'}))); return; }
+    sheet.append(h('div', {class: 'row'}, h('span', {class: 'tag'}, Q.tag), Q.a));
+    const need = l.qs.filter(x => x.must).length, got = l.qs.filter((x, j) => x.must && asked.has(j)).length;
+    sign.disabled = got < need; sign.textContent = got < need ? `✍️ 還有 ${need - got} 件重要的事沒問` : '✍️ 需求問清楚了，簽約！';
+  }
+  sign.textContent = `✍️ 還有 ${l.qs.filter(x => x.must).length} 件重要的事沒問`;
+};
+
+RUN.plan = (ctx, box) => {
+  const {l} = ctx, old = S.prog.plan || {}, inp = {};
+  const err = h('div', {class: 'err'});
+  box.append(h('div', {class: 'plan'}, l.fields.map(f => {
+    const el = f.opts ? h('select', {}, f.opts.map(o => h('option', {value: o}, o))) : h('input', {placeholder: f.ph, maxlength: 60});
+    if (old[f.k]) el.value = old[f.k]; inp[f.k] = el;
+    return h('label', {}, f.t, el);
+  })), err, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: submit}, '📨 交出企劃單')));
+  async function submit() {
+    const plan = {}; for (const f of l.fields) plan[f.k] = inp[f.k].value.trim();
+    const miss = l.fields.filter(f => !f.opts && plan[f.k].length < 2);
+    if (miss.length) { ctx.wrong++; err.textContent = `「${miss[0].t}」還沒寫喔！`; inp[miss[0].k].focus(); return; }
+    try { const r = await api('prog', {method: 'POST', body: {plan}}); S.prog = r.prog; } catch (e) { err.textContent = e.message; return; }
+    finish(ctx, {plan: plan.name});
+  }
+};
+
+/* ================= 工作台：左引導＋右 Scratch ================= */
+let BENCH = null;
+async function bench(ctx) {
+  const {u, l} = ctx, no = u.levels.indexOf(l) + 1;
+  const app = setScreen('inbench');
+  const savedEl = h('span', {class: 'saved'});
+  const side = h('div', {class: 'side'}), wrap = h('div', {class: 'edwrap'}), load = h('div', {class: 'edload'}, h('div', {class: 'spin'}), h('div', {}, '工作台準備中…第一次會慢一點'));
+  wrap.append(load);
+  app.append(h('div', {class: 'bench'},
+    h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: leave}, '← 存檔回大廳'), h('span', {class: 'title'}, `${u.no}-${no} ${l.title}｜${u.projectName}`), savedEl, h('span', {class: 'chip'}, '★ ' + totalStars())),
+    h('div', {class: 'benchin'}, side, wrap)));
+  const unit = l.type === 'debug' ? null : u.id;
+  BENCH = {ctx, unit, dirty: false, savedEl, timer: null};
+  side.append(say(l.who, l.ask, {size: 'sm'}));
+  const body = h('div'); side.append(body);
+  const host = document.getElementById('scratchHost'); if (host) host.style.display = '';
+  await E.mount(wrap);
+  document.getElementById('scratchHost').style.display = '';
+  try { await loadProject(ctx); } catch (e) { toast('作品載入失敗：' + e.message); }
+  load.remove();
+  if (!E.editor.vm.__sqHook) { E.editor.vm.__sqHook = 1; E.editor.vm.on('PROJECT_CHANGED', () => { if (BENCH) BENCH.dirty = true; }); }
+  setTimeout(() => { if (BENCH) BENCH.dirty = false; }, 800);
+  clearInterval(BENCH.timer); BENCH.timer = setInterval(() => autosave(false), 60000);
+  PANEL[l.type](ctx, body);
+}
+async function leave() { await autosave(true); stopBench(); showMap(); }
+function stopBench() { if (BENCH) clearInterval(BENCH.timer); BENCH = null; }
+async function autosave(force, final = false, title = '') {
+  if (!BENCH || !BENCH.unit || !E.editor.vm) return null;
+  if (!force && !BENCH.dirty) return null;
+  try {
+    BENCH.savedEl.textContent = '存檔中…';
+    const blob = await E.saveBlob();
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+    const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title}});
+    S.prog.works[BENCH.unit] = j.work; if (BENCH) { BENCH.dirty = false; BENCH.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}); }
+    return j.work;
+  } catch (e) { if (BENCH) BENCH.savedEl.textContent = '⚠ 沒存到'; toast('存檔失敗：' + e.message); return null; }
+}
+window.addEventListener('beforeunload', () => { if (BENCH && BENCH.dirty) autosave(true); });
+
+function bugVariant(l) {
+  const k = 'sq-bug-' + (S.me && S.me.cls) + '-' + (S.me && S.me.seat) + '-' + l.id;
+  let v = localStorage.getItem(k); const keys = Object.keys(l.bugs);
+  if (!keys.includes(v)) { v = keys[Math.random() * keys.length | 0]; localStorage.setItem(k, v); }
+  return v;
+}
+async function ownWork(unit) {
+  if (!S.prog.works[unit]) return null;
+  const r = await fetch('/api/s?a=work&unit=' + unit, {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store'});
+  return r.ok ? r.blob() : null;
+}
+function startFile(ctx) {
+  const {u, l} = ctx;
+  if (u.id === 'u4') { const b = (S.prog.plan || {}).base || ''; return b.includes('接水果') ? 'u2_done' : b.includes('躲隕石') ? 'u3_done' : 'u4_blank'; }
+  return l.start || u.project;
+}
+async function loadProject(ctx) {
+  const {u, l} = ctx;
+  if (l.type === 'debug') { ctx.bug = bugVariant(l); return E.loadFromUrl(`/projects/${l.bugs[ctx.bug].start}.sb3`); }
+  const mine = await ownWork(u.id).catch(() => null);
+  if (mine) { ctx.fromOwn = true; return E.loadFromBlob(mine); }
+  // 第四單元：從自己做過的遊戲改
+  if (u.id === 'u4') {
+    const b = (S.prog.plan || {}).base || '';
+    const src = b.includes('接水果') ? 'u2' : b.includes('躲隕石') ? 'u3' : null;
+    const prev = src && await ownWork(src).catch(() => null);
+    if (prev) { ctx.fromOwn = true; return E.loadFromBlob(prev); }
+  }
+  return E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`);
+}
+async function resetToStart(ctx) {
+  if (!confirm('要換成老師準備的起始作品嗎？\n你現在的作品會被蓋掉。')) return;
+  await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); BENCH.dirty = true; toast('已換成起始作品');
+}
+
+// 引導步驟：一次專心做一步
+function stepsBox(ctx, steps) {
+  let cur = 0;
+  const box = h('div', {class: 'steps'});
+  function draw() {
+    box.innerHTML = '';
+    steps.forEach((s, i) => {
+      const hintEl = h('span');
+      const el = h('div', {class: 'step' + (i === cur ? ' cur' : i < cur ? ' past' : '')}, h('span', {class: 'i'}, i < cur ? '✓' : i + 1),
+        h('span', {class: 'tx'}, s.t, hintEl,
+          i === cur ? h('span', {class: 'stepnav'},
+            s.hint ? h('button', {class: 'btn ghost small', onclick: () => { const k = ctx.l.id + ':' + i; if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; } hintEl.replaceWith(h('span', {class: 'h'}, '💡 ' + s.hint)); }}, '💡 提示') : null,
+            i < steps.length - 1 ? h('button', {class: 'btn small', onclick: () => { cur++; draw(); }}, '做好了，下一步') : null) : null));
+      el.onclick = e => { if (e.target.closest('button')) return; if (i !== cur) { cur = i; draw(); } };
+      box.append(el);
+    });
+  }
+  draw(); return box;
+}
+
+function checkList(items, S0) {
+  return h('div', {class: 'checks'}, items.map(it => {
+    let ok = false, bad = null; try { ok = !!it.ok(S0); } catch (e) { ok = false; } try { bad = it.bad ? it.bad(S0) : null; } catch (e) { bad = null; }
+    return h('div', {class: 'ck ' + (S0 ? (ok ? 'ok' : 'no') : '')}, h('span', {class: 'm'}, S0 ? (ok ? '✅' : '❌') : '⬜'), h('span', {}, it.t, S0 && !ok ? h('span', {class: 'fix'}, '👉 ' + (bad || it.hint)) : null));
+  }));
+}
+const allOk = (items, S0) => items.every(it => { try { return !!it.ok(S0); } catch (e) { return false; } });
+
+async function runTrial(ctx, trial, out) {
+  out.innerHTML = ''; out.append(h('div', {class: 'ck'}, '⏳ 試跑中……請等 ' + Math.ceil(trial.ms / 1000) + ' 秒，先不要動滑鼠和鍵盤。'));
+  const T = await E.trial(trial);
+  let ok = false; try { ok = trial.ok(T); } catch (e) { ok = false; }
+  const hint = typeof trial.hint === 'function' ? trial.hint(T) : trial.hint;
+  out.innerHTML = ''; out.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, h('span', {class: 'm'}, ok ? '✅' : '❌'), h('span', {}, trial.t, !ok ? h('span', {class: 'fix'}, '👉 ' + hint) : null)));
+  return ok;
+}
+
+const PANEL = {};
+PANEL.code = (ctx, body) => {
+  const {l} = ctx;
+  const ckBox = h('div', {}, checkList(l.items, null)), trialBox = h('div', {style: 'margin-top:6px'});
+  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查作品');
+  put(body, l.intro ? h('div', {class: 'intro'}, '📖 ' + l.intro) : null,
+    h('h3', {}, '🪜 步驟'), stepsBox(ctx, l.steps),
+    h('h3', {}, '📋 驗收清單'), ckBox, trialBox,
+    h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
+    h('div', {class: 'note'}, ctx.fromOwn ? '目前載入的是你自己的作品（會自動存檔）。如果跳關、作品不完整，可以按「用起始作品」。' : '作品每分鐘自動存檔，離開時也會存。'));
+  async function check() {
+    btn.disabled = true;
+    const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0)); trialBox.innerHTML = '';
+    let ok = allOk(l.items, S0);
+    if (ok && l.trial) ok = await runTrial(ctx, l.trial, trialBox);
+    btn.disabled = false;
+    if (!ok) { ctx.wrong++; toast('還差一點！看看清單上 ❌ 的地方'); return; }
+    await autosave(true); stopBench(); finish(ctx);
+  }
+};
+
+PANEL.debug = (ctx, body) => {
+  const {l} = ctx, B0 = l.bugs[ctx.bug];
+  let shown = 0;
+  const hintBox = h('div', {class: 'steps'});
+  const more = h('button', {class: 'btn ghost small', onclick: () => { if (shown >= B0.steps.length) return; ctx.hints++; shown++; draw(); }}, '💡 給我一個提示');
+  const res = h('div');
+  function draw() { hintBox.innerHTML = ''; B0.steps.slice(0, shown).forEach((s, i) => hintBox.append(h('div', {class: 'step cur'}, h('span', {class: 'i'}, i + 1), h('span', {class: 'tx'}, s)))); more.disabled = shown >= B0.steps.length; }
+  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 修好了，檢查看看');
+  put(body, h('div', {class: 'bug'}, h('b', {}, '👾 客人回報的問題：'), h('div', {}, B0.sym)),
+    h('div', {class: 'intro'}, '先按綠旗玩玩看，找出問題在哪裡。自己找到最厲害；真的找不到再看提示。'),
+    h('h3', {}, '🔎 提示'), hintBox, h('div', {class: 'actions'}, more), h('h3', {}, '📋 驗收'), res, h('div', {class: 'actions'}, btn));
+  draw();
+  function check() {
+    const S0 = E.scan(); let ok = false; try { ok = B0.fixed(S0); } catch (e) { }
+    res.innerHTML = ''; res.append(h('div', {class: 'ck ' + (ok ? 'ok' : 'no')}, h('span', {class: 'm'}, ok ? '✅' : '❌'), h('span', {}, ok ? '問題修好了！原因是：' + B0.why : '問題好像還在。再按綠旗玩一次，對照客人說的問題。')));
+    if (!ok) { ctx.wrong++; return; }
+    stopBench(); setTimeout(() => finish(ctx, {bug: ctx.bug}), 900);
+  }
+};
+
+PANEL.power = (ctx, body) => {
+  const {l} = ctx; let openK = null, S0 = null;
+  const list = h('div', {class: 'mods'});
+  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查強化模組');
+  function draw() {
+    list.innerHTML = '';
+    l.mods.forEach(m => {
+      let ok = false; try { ok = S0 ? m.ok(S0) : false; } catch (e) { }
+      const el = h('div', {class: 'mod' + (openK === m.k ? ' open' : '') + (ok ? ' ok' : ''), onclick: () => { openK = openK === m.k ? null : m.k; if (openK) { const k = l.id + ':' + m.k; if (!ctx.hinted.has(k)) ctx.hinted.add(k); } draw(); }},
+        h('b', {}, `${m.icon} ${m.t} ${ok ? '✅' : ''}`), h('p', {}, m.d),
+        openK === m.k ? h('ol', {}, m.steps.map(s => h('li', {}, s))) : h('p', {style: 'color:var(--sky2)'}, '點我看做法 ▾'));
+      list.append(el);
+    });
+  }
+  put(body, say('boss', l.boss, {size: 'sm'}), h('h3', {}, '🧩 強化模組（挑一個以上）'), list, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
+    h('div', {class: 'note'}, '起始作品是完成版的接水果，你可以直接在上面加功能。'));
+  draw();
+  async function check() {
+    S0 = E.scan(); draw();
+    const got = l.mods.filter(m => { try { return m.ok(S0); } catch (e) { return false; } }).map(m => m.k);
+    if (!got.length) { ctx.wrong++; toast('還沒有偵測到完成的模組，打開模組看看做法'); return; }
+    await autosave(true); stopBench(); finish(ctx, {mods: got});
+  }
+};
+
+PANEL.free = (ctx, body) => {
+  const {l} = ctx, plan = S.prog.plan || {};
+  const ckBox = h('div', {}, checkList(l.items, null));
+  const btn = h('button', {class: 'btn leaf', onclick: check}, '✅ 檢查我的遊戲');
+  put(body, plan.name ? h('div', {class: 'sheet'}, h('h3', {}, '📋 我的企劃單：' + plan.name), ['player', 'things', 'rule', 'end'].map((k, i) => h('div', {}, h('span', {class: 'tag'}, ['控制', '場上', '規則', '輸贏'][i]), plan[k] || ''))) : h('div', {class: 'intro'}, '還沒寫企劃單，建議先回上一關寫好。'),
+    h('h3', {}, `📋 自動檢查（至少完成 ${l.need} 項）`), ckBox, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 重新開始')));
+  async function check() {
+    const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
+    const n = l.items.filter(it => { try { return it.ok(S0); } catch (e) { return false; } }).length;
+    if (n < l.need) { ctx.wrong++; toast(`目前完成 ${n} 項，再做 ${l.need - n} 項就能過關`); return; }
+    await autosave(true); stopBench(); finish(ctx, {done: n});
+  }
+};
+
+function selfBox(list) { const box = h('div', {class: 'selfck'}, list.map(t => h('label', {}, h('input', {type: 'checkbox'}), h('span', {}, t)))); box.allChecked = () => [...box.querySelectorAll('input')].every(x => x.checked); return box; }
+PANEL.test = (ctx, body) => {
+  const {l} = ctx, sb = selfBox(l.self), ckBox = h('div', {}, checkList(l.items, null));
+  put(body, h('h3', {}, '🎮 自己試玩，確認後打勾'), sb, h('h3', {}, '🤖 卡卡幫你檢查'), ckBox, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: check}, '✅ 試玩完成')));
+  async function check() {
+    const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
+    if (!sb.allChecked()) { toast('每一項都要自己試玩確認，再打勾'); return; }
+    if (!allOk(l.items, S0)) { ctx.wrong++; toast('卡卡發現還有問題，看看 ❌ 的地方'); return; }
+    await autosave(true); stopBench(); finish(ctx);
+  }
+};
+PANEL.deliver = (ctx, body) => {
+  const {l, u} = ctx, sb = selfBox(l.self);
+  const btn = h('button', {class: 'btn', onclick: go}, '📦 交貨');
+  put(body, h('h3', {}, '✅ 交貨前自我檢查'), sb, h('div', {class: 'actions'}, btn), h('div', {class: 'note'}, '交貨後老師就看得到你的作品，你也會拿到一個試玩網址。交貨之後還是可以繼續改，再交一次就會更新。'));
+  async function go() {
+    if (!sb.allChecked()) { toast('先自己玩一次，每一項都打勾'); return; }
+    const S0 = E.scan();
+    if (S0.loose() + S0.cnt('event_whenflagclicked') === 0) { toast('作品裡好像沒有程式，確定是你的遊戲嗎？'); return; }
+    btn.disabled = true; btn.textContent = '交貨中…';
+    const title = u.id === 'u4' ? ((S.prog.plan || {}).name || '我的遊戲') : u.projectName;
+    const w = await autosave(true, true, title);
+    if (!w) { btn.disabled = false; btn.textContent = '📦 再交一次'; return; }
+    stopBench(); finish(ctx, {share: w.share});
+  }
+};
+
+/* ================= 開始 ================= */
+if (S.tok) boot(); else showLogin();

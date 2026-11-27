@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>老師後台｜星光遊戲工作室</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+body{background:#f6f1e8}
+.tw{display:flex;min-height:calc(100vh - 50px)}
+.menu{width:210px;flex:none;background:#fffaf0;border-right:3px solid var(--line);padding:12px}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:12px;padding:9px 12px;font-weight:700;margin-bottom:4px}
+.menu button.on{background:var(--main);color:#fff}
+.menu .grp{font-size:13px;color:var(--mut);margin:12px 6px 4px}
+.main{flex:1;padding:18px 22px 60px;min-width:0}
+.main h2{margin:0 0 10px}
+table{border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;width:100%;font-size:15px}
+th,td{border-bottom:1px solid #f0e4d2;padding:7px 8px;text-align:center;white-space:nowrap}
+th{background:#fff1dc;font-size:14px}
+td.nm{text-align:left;font-weight:700}
+.st{color:#ffb300;letter-spacing:-1px}.st0{color:#ddd}
+.tbl{overflow:auto;border-radius:14px;box-shadow:0 4px 0 rgba(120,80,30,.06)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.row select,.row input,textarea{font:inherit;padding:7px 10px;border:2px solid var(--line);border-radius:10px;background:#fff}
+textarea{width:100%;min-height:160px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.tabs button{border:2px solid var(--line);background:#fff;border-radius:99px;padding:4px 14px;font-weight:700}
+.tabs button.on{background:var(--sky);border-color:var(--sky);color:#fff}
+.sum{color:var(--mut);margin:6px 0}
+.tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:13px;background:#eee}
+.tag.ok{background:#d9f5e6;color:#1f7a4d}
+small.d{display:block;color:var(--mut);font-size:11px}
+.lg{max-width:380px;margin:60px auto}
+.lg input{display:block;width:100%;font:inherit;padding:9px 12px;border:3px solid var(--line);border-radius:12px;margin:4px 0 10px}
+.unitbox{display:flex;gap:10px;flex-wrap:wrap}
+.unitbox label{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;gap:6px;align-items:center;font-weight:700}
+</style></head><body>
+<div class="top"><span class="brand">👩‍🏫 老師後台｜星光遊戲工作室</span><span class="chip" id="who"></span><button class="btn ghost small" id="lo" hidden>登出</button></div>
+<div id="root"></div>
+<script type="module" src="/js/teacher.js"></script>
+</body></html>

@@ -1,0 +1,72 @@
+// 學生端 API
+import {getJson, putJson, getBuf, putBuf} from './_lib/store.js';
+import {sign, who, roster, openUnits, DEFAULT_OPEN, shareId} from './_lib/auth.js';
+import {send, body, q} from './_lib/http.js';
+export const config = {api: {bodyParser: {sizeLimit: '4.5mb'}}};
+const UNITS = ['u1', 'u2', 'u3', 'u4'];
+const progPath = (cls, seat) => `prog/${cls}/${seat}.json`;
+const blank = () => ({levels: {}, plan: {}, works: {}, seen: {}});
+const sortCls = (a, b) => a.localeCompare(b, 'zh-Hant', {numeric: true});
+const tries = {};
+
+export default async function handler(req, res) {
+  const Q = q(req), a = Q.a;
+  try {
+    if (a === 'roster') {
+      const r = await roster(), by = {};
+      r.entries.forEach(e => { (by[e.cls] = by[e.cls] || []).push({seat: e.seat, name: e.name}); });
+      return send(res, 200, {classes: Object.keys(by).sort(sortCls).map(c => ({cls: c, students: by[c].sort((x, y) => x.seat - y.seat)}))});
+    }
+    if (a === 'login' && req.method === 'POST') {
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0];
+      const t = tries[ip] || {n: 0, at: Date.now()}; if (Date.now() - t.at > 60000) { t.n = 0; t.at = Date.now(); } t.n++; tries[ip] = t;
+      if (t.n > 40) return send(res, 429, {error: '試太多次了，等一分鐘再試'});
+      const b = await body(req), r = await roster();
+      const e = r.entries.find(x => x.cls === b.cls && String(x.seat) === String(b.seat));
+      if (!e) return send(res, 400, {error: '請先選班級和名字'});
+      const pw = String(b.pw || '').trim().toLowerCase().replace(/\s/g, '').replace(/^(thes)+/, ''), sid = String(e.sid || '').toLowerCase();
+      if (!sid || pw !== sid) return send(res, 401, {error: '密碼不對喔！密碼是 thes 加上你的學號'});
+      return send(res, 200, {token: sign({r: 's', cls: e.cls, seat: e.seat, name: e.name}, 24 * 7), name: e.name, cls: e.cls, seat: e.seat});
+    }
+    const me = who(req); if (!me || me.r !== 's') return send(res, 401, {error: '請重新登入'});
+    const P = progPath(me.cls, me.seat);
+    if (a === 'me') {
+      const prog = Object.assign(blank(), await getJson(P)), open = (await openUnits())[me.cls] || DEFAULT_OPEN;
+      return send(res, 200, {name: me.name, cls: me.cls, seat: me.seat, prog, open});
+    }
+    if (a === 'prog' && req.method === 'POST') {
+      const b = await body(req), prog = Object.assign(blank(), await getJson(P));
+      if (b.id && /^u\dl\d+$/.test(b.id)) {
+        const old = prog.levels[b.id] || {tries: 0};
+        const n = {...old, tries: (old.tries || 0) + 1, at: Date.now()};
+        const stars = Math.max(0, Math.min(3, b.stars | 0));
+        if (stars >= (old.stars || 0)) Object.assign(n, {stars, wrong: b.wrong | 0, hints: b.hints | 0, ms: b.ms | 0});
+        if (!old.first) n.first = Date.now();
+        if (b.extra && typeof b.extra === 'object') n.extra = JSON.parse(JSON.stringify(b.extra).slice(0, 4000));
+        prog.levels[b.id] = n;
+      }
+      if (b.plan && typeof b.plan === 'object') { const p = {}; Object.keys(b.plan).slice(0, 12).forEach(k => { p[k] = String(b.plan[k]).slice(0, 200); }); prog.plan = p; }
+      if (b.seen && typeof b.seen === 'object') Object.assign(prog.seen, b.seen);
+      await putJson(P, prog);
+      return send(res, 200, {ok: true, prog});
+    }
+    if (a === 'work') {
+      const unit = String(Q.unit || ''); if (!UNITS.includes(unit)) return send(res, 400, {error: '單元不對'});
+      const fp = `work/${me.cls}/${me.seat}/${unit}.sb3`;
+      if (req.method === 'GET') {
+        const buf = await getBuf(fp); if (!buf) return send(res, 404, {error: '還沒有作品'});
+        res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
+      }
+      const b = await body(req);
+      if (!b.sb3) return send(res, 400, {error: '沒有作品檔'});
+      const buf = Buffer.from(b.sb3, 'base64'); if (buf.length > 3_200_000) return send(res, 413, {error: '作品太大了（超過 3MB），試著刪掉一些很大的圖片或聲音'});
+      await putBuf(fp, buf);
+      const prog = Object.assign(blank(), await getJson(P)), w = prog.works[unit] || {saves: 0};
+      w.saves = (w.saves || 0) + 1; w.at = Date.now(); w.size = buf.length;
+      if (b.final) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
+      prog.works[unit] = w; await putJson(P, prog);
+      return send(res, 200, {ok: true, work: w});
+    }
+    send(res, 404, {error: '沒有這個功能'});
+  } catch (e) { console.error(e); send(res, 500, {error: '伺服器忙碌，請再試一次'}); }
+}
