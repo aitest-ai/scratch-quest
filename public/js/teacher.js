@@ -27,7 +27,7 @@ function login() {
 
 async function start() {
   try { ME = await api('me'); } catch (e) { return; }
-  $('#who').textContent = `${ME.name}・${ME.school} ${ME.year} 學年度`; $('#lo').hidden = false;
+  $('#who').textContent = `${ME.name}・${ME.school} ${ME.year} 學年度`; $('#who').style.display = ''; $('#lo').hidden = false;
   if (!ME.classes.includes(curCls)) curCls = ME.classes[0] || '';
   draw();
 }
