@@ -113,6 +113,7 @@ export function scan() {
   const hats = T.reduce((n, t) => n + Object.values(t.B).filter(b => b.topLevel && HATS.has(b.opcode)).length, 0);
   const condOf = (t, b) => { const c = b.inputs && b.inputs.CONDITION && b.inputs.CONDITION[1]; return c && t.B[c] ? t.B[c] : null; };
   const msgName = (t, b) => { if (b.fields && b.fields.BROADCAST_OPTION) return b.fields.BROADCAST_OPTION[0]; const i = b.inputs && b.inputs.BROADCAST_INPUT; if (!i) return null; if (Array.isArray(i[1])) return i[1][1]; const m = t.B[i[1]]; return m && m.fields && m.fields.BROADCAST_OPTION ? m.fields.BROADCAST_OPTION[0] : null; };
+  const varBlocks = (op, name) => T.flatMap(t => Object.values(t.B).filter(b => b.opcode === op && b.fields && b.fields.VARIABLE && String(b.fields.VARIABLE[0]).trim() === name).map(b => ({t, b})));
   const hex = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const S = {
     names: sprites.map(t => t.name),
@@ -128,6 +129,10 @@ export function scan() {
     broadcastsMatched: () => { const sent = new Set(), got = new Set(); T.forEach(t => Object.values(t.B).forEach(b => { if (b.opcode === 'event_broadcast' || b.opcode === 'event_broadcastandwait') sent.add(msgName(t, b)); if (b.opcode === 'event_whenbroadcastreceived') got.add(msgName(t, b)); })); return sent.size > 0 && [...sent].every(m => got.has(m)); },
     // 第四單元：和載入時的範本相比，多了新的程式、角色或變數
     newRule: () => { const b0 = ed.baseline; if (!b0) return hats >= 5; return hats > b0.hats || sprites.length > b0.names || stage.vars.length > b0.vars || T.reduce((n, t) => n + Object.keys(t.B).length, 0) >= b0.blocks + 4; },
+    // 變數積木：設定幾次、改變的數字、設成哪個變數
+    countSetVar: name => varBlocks('data_setvariableto', name).length,
+    changeVals: name => varBlocks('data_changevariableby', name).map(({t, b}) => num(t, b, 'VALUE')),
+    setFrom: (target, src) => varBlocks('data_setvariableto', target).some(({t, b}) => varsIn(t, b).includes(src)),
     has: (op, n) => pick(n).some(t => (t.ops[op] || 0) > 0),
     cnt: (op, n) => pick(n).reduce((s, t) => s + (t.ops[op] || 0), 0),
     gv: name => stage.vars.includes(name),

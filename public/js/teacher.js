@@ -63,7 +63,7 @@ VIEWS.prog = async main => {
   box.innerHTML = '';
   box.append(h('div', {class: 'sum'}, `${d.cls} 共 ${d.students.length} 人。本單元${d.open.includes(u.id) ? '已開放' : '尚未開放'}。滑鼠移到星星上可以看嘗試次數、錯誤、提示和花費時間。`),
     h('div', {class: 'tbl'}, h('table', {},
-      h('tr', {}, h('th', {}, '座號'), h('th', {}, '姓名'), u.levels.map((l, i) => h('th', {title: l.title}, `${u.no}-${i + 1}`, h('small', {class: 'd'}, l.title))), h('th', {}, '星星'), u.id === 'u4' ? h('th', {}, '企劃') : null, hasWork ? h('th', {}, '作品') : null),
+      h('tr', {}, h('th', {}, '座號'), h('th', {}, '姓名'), u.levels.map(l => h('th', {title: l.title, class: l.bonus ? 'bonus' : null}, tNo(u, l), h('small', {class: 'd'}, l.title))), h('th', {}, '星星'), u.id === 'u4' ? h('th', {}, '企劃') : null, hasWork ? h('th', {}, '作品') : null),
       h('tr', {}, h('th', {}, ''), h('th', {}, '完成人數'), u.levels.map(l => h('th', {}, doneN(l))), h('th', {}), u.id === 'u4' ? h('th', {}) : null, hasWork ? h('th', {}) : null),
       d.students.map(s => {
         const P = s.prog || {levels: {}, works: {}, plan: {}}, w = (P.works || {})[u.id];
@@ -74,9 +74,10 @@ VIEWS.prog = async main => {
           hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
       }))));
 };
+const tNo = (u, l) => l.bonus ? `${u.no}-挑戰${u.levels.filter(x => x.bonus).indexOf(l) + 1}` : `${u.no}-${u.levels.filter(x => !x.bonus).indexOf(l) + 1}`;
 function csv() {
   const d = window.__cls; if (!d) return;
-  const lv = UNITS.flatMap(u => u.levels.map((l, i) => ({id: l.id, t: `${u.no}-${i + 1} ${l.title}`})));
+  const lv = UNITS.flatMap(u => u.levels.map(l => ({id: l.id, t: `${tNo(u, l)} ${l.title}`})));
   const rows = [['座號', '姓名', ...lv.map(x => x.t), '總星星']].concat(d.students.map(s => { const P = (s.prog || {}).levels || {}; const st = lv.map(x => (P[x.id] || {}).stars || 0); return [s.seat, s.name, ...st, st.reduce((a, b) => a + b, 0)]; }));
   const blob = new Blob(['﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n')], {type: 'text/csv'});
   const a = h('a', {href: URL.createObjectURL(blob), download: `${d.cls}_Scratch成績.csv`}); document.body.append(a); a.click(); a.remove();

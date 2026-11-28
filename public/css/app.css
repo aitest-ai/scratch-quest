@@ -374,3 +374,16 @@ body.inbench{overflow:hidden}
 .sc-six li i{position:absolute;left:6px;top:4px;font-style:normal;background:var(--main);color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center}
 .sc-six .ic.big{margin:0}
 .bigstars .burst{pointer-events:none}
+
+/* ===== 讀程式題、看積木、加分挑戰區 ===== */
+.qblocks{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:4px auto 12px;padding:12px 16px;background:#f6f3ff;border-radius:14px;width:max-content;max-width:100%}
+.qblocks .blk,.blkstack .blk{font-size:15px}
+.blkstack{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:6px 0;padding:8px 10px;background:#f6f3ff;border-radius:10px}
+.seeblk{margin-top:4px}
+.bonusbox{margin-top:10px;border:2px dashed #ffc83d;border-radius:14px;padding:6px 10px;background:#fffaf0}
+.bonusbox summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bonusbox summary .k{font-weight:400;font-size:13px;color:var(--mut)}
+.bonusbox .lvs{margin-top:8px}
+.lv.bonus .n{background:#ffe7a3;color:#8a5a00}
+th.bonus{background:#fff4d6}
+.lv .n.long{font-size:11px;letter-spacing:-.5px}
