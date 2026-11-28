@@ -3,7 +3,7 @@ const ed = {vm: null, ready: null, host: null};
 export const editor = ed;
 
 // 起始作品裡的造型名稱；學生新增或畫過的造型，用來判斷「有沒有換上自己的美術」
-const STARTER_NAMES = new Set(['kaka', 'star', 'basket', '蘋果', '香蕉', '葡萄', '炸彈', 'apple', 'bomb', 'ship', 'meteor', 'back_room', 'back_sky', 'back_space', 'back_over']);
+const STARTER_NAMES = new Set(['kaka', 'star', 'basket', '蘋果', '香蕉', '葡萄', '炸彈', 'apple', 'bomb', 'ship', 'meteor', 'back_room', 'back_sky', 'back_space', 'back_over', 'Bug怪', '被抓到', '籃子', '太空船', '終點', '空白', '迷宮1', '迷宮2', '恭喜過關']);
 // 載入起始作品時記下每個造型原本的編號；之後編號變了，代表學生改畫過
 let seenIds = {}; try { seenIds = JSON.parse(localStorage.getItem('sq-art') || '{}'); } catch (e) { seenIds = {}; }
 function rememberStarter() {
@@ -47,6 +47,14 @@ export async function loadFromUrl(url) {
 }
 export async function loadFromBlob(blob) { ed.vm.stopAll(); await ed.vm.loadProject(await blob.arrayBuffer()); const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id); }
 export const saveBlob = () => ed.vm.saveProjectSb3();
+// 記下範本的大小，第四單元用來判斷學生有沒有加新規則
+export function setBaseline(key) {
+  const proj = JSON.parse(ed.vm.toJSON());
+  const b = {hats: 0, names: 0, vars: 0, blocks: 0};
+  proj.targets.forEach(t => { const B = Object.values(t.blocks || {}).filter(x => x && x.opcode); b.blocks += B.length; b.hats += B.filter(x => x.topLevel && HATS.has(x.opcode)).length; if (t.isStage) b.vars = Object.keys(t.variables || {}).length; else b.names++; });
+  ed.baseline = b; try { localStorage.setItem(key, JSON.stringify(b)); } catch (e) { }
+}
+export function loadBaseline(key) { try { ed.baseline = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { ed.baseline = null; } }
 export const stopAll = () => ed.vm && ed.vm.stopAll();
 
 /* ---------------- 掃描作品 ---------------- */
@@ -102,8 +110,24 @@ export function scan() {
   };
   const chain = (t, first) => { const ids = []; let c = first, g = 0; while (c && t.B[c] && g++ < 300) { ids.push(c); c = t.B[c].next; } return ids; };
 
+  const hats = T.reduce((n, t) => n + Object.values(t.B).filter(b => b.topLevel && HATS.has(b.opcode)).length, 0);
+  const condOf = (t, b) => { const c = b.inputs && b.inputs.CONDITION && b.inputs.CONDITION[1]; return c && t.B[c] ? t.B[c] : null; };
+  const msgName = (t, b) => { if (b.fields && b.fields.BROADCAST_OPTION) return b.fields.BROADCAST_OPTION[0]; const i = b.inputs && b.inputs.BROADCAST_INPUT; if (!i) return null; if (Array.isArray(i[1])) return i[1][1]; const m = t.B[i[1]]; return m && m.fields && m.fields.BROADCAST_OPTION ? m.fields.BROADCAST_OPTION[0] : null; };
+  const hex = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const S = {
     names: sprites.map(t => t.name),
+    backdrop: (stage.raw.costumes[stage.raw.currentCostume] || {}).name,
+    backdropCount: stage.raw.costumes.length,
+    backdrops: stage.raw.costumes.map(c => c.name),
+    hats,
+    // 「如果〈某種條件〉那麼」裡面（直接的那一串）有沒有某塊積木
+    ifHas: (n, condOp, op) => pick(n).some(t => Object.values(t.B).some(b => (b.opcode === 'control_if' || b.opcode === 'control_if_else') && condOf(t, b) && condOf(t, b).opcode === condOp && b.inputs.SUBSTACK && chain(t, b.inputs.SUBSTACK[1]).some(x => t.B[x].opcode === op))),
+    touchColors: n => pick(n).flatMap(t => Object.values(t.B).filter(b => b.opcode === 'sensing_touchingcolor').map(b => { const i = b.inputs.COLOR; return i && Array.isArray(i[1]) ? i[1][1] : (i && t.B[i[1]] && t.B[i[1]].fields && t.B[i[1]].fields.COLOUR ? t.B[i[1]].fields.COLOUR[0] : ''); })),
+    near: (a, b2) => { const x = hex(a), y = hex(b2); return !!x && !!y && Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) < 60; },
+    // 每個廣播出去的訊息，都有人在「當收到訊息」等
+    broadcastsMatched: () => { const sent = new Set(), got = new Set(); T.forEach(t => Object.values(t.B).forEach(b => { if (b.opcode === 'event_broadcast' || b.opcode === 'event_broadcastandwait') sent.add(msgName(t, b)); if (b.opcode === 'event_whenbroadcastreceived') got.add(msgName(t, b)); })); return sent.size > 0 && [...sent].every(m => got.has(m)); },
+    // 第四單元：和載入時的範本相比，多了新的程式、角色或變數
+    newRule: () => { const b0 = ed.baseline; if (!b0) return hats >= 5; return hats > b0.hats || sprites.length > b0.names || stage.vars.length > b0.vars || T.reduce((n, t) => n + Object.keys(t.B).length, 0) >= b0.blocks + 4; },
     has: (op, n) => pick(n).some(t => (t.ops[op] || 0) > 0),
     cnt: (op, n) => pick(n).reduce((s, t) => s + (t.ops[op] || 0), 0),
     gv: name => stage.vars.includes(name),

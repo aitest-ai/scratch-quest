@@ -36,9 +36,14 @@ class P:
     def __init__(self, backs):
         self.assets, self.sprites, self.svars, self.monitors, self.bcasts = {}, [], {}, [], {}
         self.stage_blocks = None
-        BK = {'back_room': 'back_room', 'back_sky': 'back_sky', 'back_space': 'back_space', 'back_over': 'back_gameover'}
         art = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art')
-        self.backs = [self.costume_png(n, os.path.join(art, BK[n] + '.jpg')) if os.path.exists(os.path.join(art, BK.get(n, '-') + '.jpg')) else self.costume(n, SVG[n], 240, 180) for n in backs]
+        def back(n):
+            label, f = n if isinstance(n, tuple) else (n, n)
+            for ext in ('.png', '.jpg'):
+                if os.path.exists(os.path.join(art, f + ext)):
+                    return self.costume_png(label, os.path.join(art, f + ext))
+            return self.costume(label, SVG[f], 240, 180)
+        self.backs = [back(n) for n in backs]
 
     def costume(self, name, svg, cx, cy):
         data = svg.encode()
@@ -70,14 +75,14 @@ class P:
         return {'assetId': md5, 'name': name, 'md5ext': md5 + '.' + ext, 'dataFormat': ext, 'rotationCenterX': w / 4,
                 'rotationCenterY': h / 4, 'bitmapResolution': 2}
 
-    def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None, extra=()):
+    def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None, extra=(), size=100):
         png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', art + '.png')
         if os.path.exists(png):
             c = [self.costume_png(label or art, png)] + [self.costume_png(lb, os.path.join(os.path.dirname(png), a + '.png')) for a, lb in extra]
             self.sprites.append({'isStage': False, 'name': name, 'variables': local_vars or {}, 'lists': {}, 'broadcasts': {},
                                  'blocks': blocks.d if blocks else {}, 'comments': {}, 'currentCostume': 0, 'costumes': c,
                                  'sounds': [], 'volume': 100, 'layerOrder': len(self.sprites) + 1, 'visible': visible, 'x': x,
-                                 'y': y, 'size': 100, 'direction': 90, 'draggable': False, 'rotationStyle': 'all around'})
+                                 'y': y, 'size': size, 'direction': 90, 'draggable': False, 'rotationStyle': 'all around'})
             return
         cx, cy = SIZE[art]
         self.sprites.append({'isStage': False, 'name': name, 'variables': local_vars or {}, 'lists': {}, 'broadcasts': {},
@@ -187,115 +192,130 @@ class B:
     def mousex(self): return self.mk('sensing_mousex')
     def setx(self, v): return self.mk('motion_setx', {'X': self.v(v)})
 
+    def clicked(self): return self.mk('event_whenthisspriteclicked')
+    def goto_random(self):
+        m = self.mk('motion_goto_menu', fields={'TO': ['_random_', None]}, shadow=True)
+        return self.mk('motion_goto', {'TO': [1, m]})
+    def say_(self, t): return self.mk('looks_say', {'MESSAGE': [1, [10, t]]})
+    def touch_color(self, hexc): return self.mk('sensing_touchingcolor', {'COLOR': [1, [9, hexc]]})
+    def next_back(self): return self.mk('looks_nextbackdrop')
+    def eq(self, a, b): return self.mk('operator_equals', {'OPERAND1': self.v(a), 'OPERAND2': self.v(b)})
+
     def v(self, x):
         """數字或積木 id 都可以放進輸入格。"""
         if isinstance(x, str) and x in self.d:
             return [3, x, [4, '0']]
+        if isinstance(x, list):  # 變數
+            return [3, [12, x[0], x[1]], [4, '0']]
         return [1, [4, str(x)]]
 
 
-# ===================== 第一單元：練習場 =====================
-def u1():
-    p = P(['back_room'])
-    p.sprite('卡卡', 'kaka', 0, 0)
-    p.sprite('星星', 'star', 150, 100)
-    p.write('u1_start')
+
+WALL = '#a24dff'
+BLANK = ('空白', 'back_blank')
+SVG['back_blank'] = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360"><rect width="480" height="360" fill="#ffffff"/></svg>'
 
 
-# ===================== 第二單元：接水果 =====================
-def u2(stage, bug=None):
-    """stage: 0 空白、1 籃子會動、2 水果會掉、3 接到加分（完成）、4 加生命。"""
-    p = P(['back_sky'])
-    score = p.var('分數') if stage >= 3 or (bug == 'b') else None
-    life = p.var('生命', y=32) if stage >= 4 else None
-    kb = B('k')
-    if stage >= 1:
-        axis = kb.cy if bug == 'c' else kb.cx
-        kb.stack([kb.flag(), kb.goto(0, -140), kb.forever([
-            kb.if_(kb.pressed('left arrow'), [axis(-10)]),
-            kb.if_(kb.pressed('right arrow'), [axis(10)])])])
-    p.sprite('籃子', 'basket', 0, -140, kb)
-    fb = B('f')
-    local = {}
-    if bug == 'b':  # 分數變成「只適用於這個角色」
-        name, vid = score
-        del p.svars[vid]
-        p.monitors[0]['spriteName'] = '水果'
-        local = {vid: [name, 0]}
+# ===================== 第一單元：抓 Bug 怪（點擊遊戲） =====================
+def u1(stage, bug=None):
+    """0 素材起始、1 素材備好、2 點擊加分、3 倒數結束（完成）。"""
+    p = P([BLANK, 'back_room', 'back_sky', 'back_space'] if stage == 0 else ['back_room', BLANK, 'back_sky', 'back_space'])
+    name = '角色1' if stage == 0 else 'Bug怪'
+    score = p.var('分數') if stage >= 1 else None
+    timev = p.var('時間', y=32) if stage >= 1 else None
+    b = B('g'); local = {}
+    if bug == 'a':
+        n, vid = score; del p.svars[vid]; p.monitors[0]['spriteName'] = 'Bug怪'; local = {vid: [n, 0]}
     if stage >= 2:
-        init = [fb.flag(), fb.hide()]
-        if score:
-            init.append(fb.setv(score, 0))
-        if life:
-            init.append(fb.setv(life, 3))
-        fb.stack(init + [fb.forever([fb.clone(), fb.wait(0.8)])])
-        inner = []
-        if score:
-            inner = [fb.chv(score, 1)] + ([] if bug == 'a' else [fb.delete()])
-        loop = [fb.cy(-6)] + ([fb.if_(fb.touching('籃子'), inner)] if inner else [])
-        tail = []
-        if life:
-            tail = [fb.chv(life, -1), fb.if_(fb.lt(fb.getv(life), 1), [fb.stop_all()])]
-        tail += [] if bug == 'a' else [fb.delete()]
-        fb.stack([fb.when_clone(), fb.goto(fb.rnd(-200, 200), 170), fb.show(),
-                  fb.until(fb.lt(fb.ypos(), -150), loop)] + tail)
-    p.sprite('水果', 'apple', 0, 120, fb, local_vars=local, label='蘋果', extra=[('banana', '香蕉'), ('grape', '葡萄'), ('bomb', '炸彈')])
+        b.stack([b.flag(), b.setv(score, 0), b.goto(0, 0)])
+        b.stack([b.clicked(), b.chv(score, 1)] + ([] if bug == 'c' else [b.goto_random()]))
+    if stage >= 3:
+        loop = [b.chv(timev, -1)] if bug == 'b' else [b.wait(1), b.chv(timev, -1)]
+        b.stack([b.flag(), b.setv(timev, 30), b.until(b.lt(b.getv(timev), 1), loop), b.say('時間到！遊戲結束', 2), b.stop_all()])
+    p.sprite(name, 'bug', 0, 0, b, local_vars=local, label='Bug怪', extra=[('bug_hit', '被抓到')])
     return p
 
 
-# ===================== 第三單元：躲隕石 =====================
-def u3(stage):
-    """0 空白、1 太空船會動、2 隕石會掉、3 撞到就結束、4 每秒加分、5 遊戲結束畫面。"""
-    p = P(['back_space', 'back_over'])
-    score = p.var('分數') if stage >= 4 else None
-    over = p.bc('遊戲結束') if stage >= 5 else None
-    sb = B('s')
-    if stage >= 1:
-        sb.stack([sb.flag(), sb.goto(0, -130), sb.forever([
-            sb.if_(sb.pressed('left arrow'), [sb.cx(-8)]),
-            sb.if_(sb.pressed('right arrow'), [sb.cx(8)])])])
-    if stage >= 4:
-        sb.stack([sb.flag(), sb.setv(score, 0), sb.forever([sb.wait(1), sb.chv(score, 1)])])
-    p.sprite('太空船', 'ship', 0, -130, sb)
-    mb = B('m')
+# ===================== 第二單元：接水果（一顆水果掉下來，接到或漏接就回到上面） =====================
+def u2(stage, bug=None):
+    """0 素材起始、1 素材備好、2 籃子會動、3 水果會掉、4 接到加分漏接扣命（完成）。"""
+    p = P([BLANK, 'back_sky', 'back_room'] if stage == 0 else ['back_sky', BLANK, 'back_room'])
+    nb, nf = ('角色1', '角色2') if stage == 0 else ('籃子', '水果')
+    score = p.var('分數') if stage >= 1 else None
+    life = p.var('生命', y=32) if stage >= 1 else None
+    kb = B('k')
     if stage >= 2:
-        mb.stack([mb.flag(), mb.hide(), mb.forever([mb.clone(), mb.wait(0.7)])])
-        loop = [mb.cy(-7)]
+        axis = kb.cy if bug == 'a' else kb.cx
+        kb.stack([kb.flag(), kb.goto(0, -140), kb.forever([
+            kb.if_(kb.pressed('left arrow'), [axis(-10)]),
+            kb.if_(kb.pressed('right arrow'), [axis(10)])])])
+    p.sprite(nb, 'basket', 0, -140, kb, label='籃子')
+    fb = B('f'); local = {}
+    if bug == 'b':
+        n, vid = score; del p.svars[vid]; p.monitors[0]['spriteName'] = '水果'; local = {vid: [n, 0]}
+    if stage >= 3:
+        init = [fb.flag()] + ([fb.setv(score, 0), fb.setv(life, 3)] if stage >= 4 else []) + [fb.goto(fb.rnd(-200, 200), 170)]
+        miss = [fb.goto(fb.rnd(-200, 200), 170)] + ([fb.chv(life, -1)] if stage >= 4 else [])
+        loop = [fb.cy(-5), fb.if_(fb.lt(fb.ypos(), -160), miss)]
+        if stage >= 4:
+            catch = [fb.chv(score, 1)] + ([] if bug == 'c' else [fb.goto(fb.rnd(-200, 200), 170)])
+            loop += [fb.if_(fb.touching(nb), catch), fb.if_(fb.lt(fb.getv(life), 1), [fb.say('遊戲結束', 2), fb.stop_all()])]
+        fb.stack(init + [fb.forever(loop)])
+    p.sprite(nf, 'apple', 0, 170, fb, local_vars=local, label='蘋果', extra=[('banana', '香蕉'), ('grape', '葡萄'), ('bomb', '炸彈')])
+    return p
+
+
+# ===================== 第三單元：太空迷宮（顏色碰撞、廣播、換背景） =====================
+def u3(stage, bug=None):
+    """0 素材起始、1 素材備好、2 方向鍵移動、3 撞牆回起點、4 到終點過關換下一關（完成）。"""
+    mazes = [('迷宮1', 'maze1'), ('迷宮2', 'maze2'), ('恭喜過關', 'maze_win')]
+    p = P([BLANK] + mazes if stage == 0 else mazes + [BLANK])
+    ns, ng = ('角色1', '角色2') if stage == 0 else ('太空船', '終點')
+    hits = p.var('撞牆次數') if stage >= 1 else None
+    win = p.bc('過關') if stage >= 4 else None
+    sb = B('s')
+    if stage >= 2:
+        init = [sb.flag(), sb.goto(-195, -140)] + ([sb.setv(hits, 0)] if stage >= 3 else [])
         if stage >= 3:
-            end = [mb.broadcast(over)] if over else [mb.stop_all()]
-            loop.append(mb.if_(mb.touching('太空船'), end))
-        mb.stack([mb.when_clone(), mb.goto(mb.rnd(-210, 210), 180), mb.show(),
-                  mb.until(mb.lt(mb.ypos(), -170), loop), mb.delete()])
-    p.sprite('隕石', 'meteor', 0, 150, mb)
-    if over:
+            back = [sb.goto(-195, -140), sb.chv(hits, 1)]
+            if bug == 'a': back = [sb.chv(hits, 1)]
+            color = '#000000' if bug == 'b' else WALL
+            loop = [sb.if_(sb.touch_color(color), back)]
+            if stage >= 4:
+                loop.append(sb.if_(sb.touching(ng), [sb.broadcast(p.bc('過關了') if bug == 'c' else win), sb.wait(0.5)]))
+            init.append(sb.forever(loop))
+        sb.stack(init)
+        for k, ax, d in (('right arrow', 'x', 4), ('left arrow', 'x', -4), ('up arrow', 'y', 4), ('down arrow', 'y', -4)):
+            sb.stack([sb.key(k), (sb.cx if ax == 'x' else sb.cy)(d)])
+        if stage >= 4:
+            sb.stack([sb.when_bc(win), sb.goto(-195, -140)])
+    p.sprite(ns, 'ship', -195, -140, sb, label='太空船', size=40)
+    p.sprite(ng, 'star', 210, 140, None, label='終點')
+    if stage >= 4:
         st = B('t')
-        st.stack([st.flag(), st.switch_back('back_space')])
-        st.stack([st.when_bc(over), st.switch_back('back_over'), st.stop_all()])
+        st.stack([st.flag(), st.switch_back('迷宮1')])
+        st.stack([st.when_bc(win), st.next_back()])
         p.stage_blocks = st
     return p
 
 
-KNOWN = set()
+# ===================== 第四單元：我的遊戲（空白起點） =====================
+def u4_blank():
+    p = P([BLANK, 'back_room', 'back_sky', 'back_space'])
+    p.sprite('角色1', 'bug', 0, 0, None, label='Bug怪', extra=[('bug_hit', '被抓到')])
+    return p
 
 
 if __name__ == '__main__':
-    _w = P.write
-    def w(self, fname):
-        pass
-        _w(self, fname)
-    P.write = w
-    u1()
-    b = P(['back_room']); b.sprite('主角', 'kaka', 0, 0); b.write('u4_blank')
-    u2(0).write('u2_start')
-    u2(1).write('u2_l3')
-    u2(2).write('u2_l4')
-    u2(3).write('u2_done')
-    for b in 'abc':
-        u2(3, b).write('u2_bug_' + b)
-    u2(4).write('u2_power_ok')
-    u3(0).write('u3_start')
-    u3(1).write('u3_l3')
-    u3(2).write('u3_l4')
-    u3(3).write('u3_l5')
-    u3(4).write('u3_l6')
-    u3(5).write('u3_done')
+    import glob
+    for f in glob.glob(os.path.join(OUT, '*.sb3')):
+        os.remove(f)
+    for u, fn in (('u1', u1), ('u2', u2), ('u3', u3)):
+        last = {'u1': 3, 'u2': 4, 'u3': 4}[u]
+        fn(0).write(f'{u}_assets')            # 素材起始
+        for st in range(1, last):
+            fn(st).write(f'{u}_s{st}')          # 進度檔：s1 素材備好、s2…
+        fn(last).write(f'{u}_done')
+        for b in 'abc':
+            fn(last, b).write(f'{u}_bug_{b}')
+    u4_blank().write('u4_blank')

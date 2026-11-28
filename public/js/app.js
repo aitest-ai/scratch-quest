@@ -1,5 +1,6 @@
-import {UNITS, LEVEL, CAST, OPENING, ENDING, UNIT_INTRO, STUDIO, starsFor, EDITOR_TYPES} from './data.js';
+import {UNITS, LEVEL, CAST, OPENING, ENDING, UNIT_INTRO, STUDIO, SIX, starsFor, EDITOR_TYPES} from './data.js';
 import * as E from './editor.js';
+import {demo as runDemo} from './demos.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -55,7 +56,9 @@ const totalStars = () => Object.values(S.prog.levels).reduce((s, x) => s + (x.st
 const lvStars = id => (S.prog.levels[id] || {}).stars || 0;
 const openUnits = () => UNITS.filter(u => S.open.includes(u.id));
 
+let CUR = null;
 function setScreen(cls = '') {
+  if (CUR && CUR.cleanup) { CUR.cleanup(); } CUR = null;
   document.body.className = cls;
   E.stopAll();
   // 編輯器不要跟著頁面被清掉，先收起來
@@ -123,8 +126,9 @@ const STEP_DEMO = (cur, hint) => h('div', {class: 'step cur'}, h('span', {class:
 const SHOW = {
   units: () => h('div', {class: 'sc-units'}, UNITS.map(u => h('div', {class: 'sc-unit'}, h('img', {src: `/img/rooms/${u.room}.webp`, alt: ''}), h('b', {}, `第 ${u.no} 單元`), h('span', {}, u.title)))),
   types: () => h('div', {class: 'sc-types'}, [['list', '分類任務'], ['check', '小測驗'], ['search', '找一找'], ['sign', '問需求'], ['puzzle', '做做看'], ['bug-icon', '抓 Bug'], ['mod-speed', '追加需求'], ['deliver', '交貨'], ['book', '企劃單']].map(([i, t]) => h('div', {}, ic(i, 'big'), h('span', {}, t)))),
+  six: () => h('ol', {class: 'sc-six'}, [['play', '試玩拆解'], ['list', '規則卡'], ['puzzle', '準備素材'], ['steps', '製作'], ['bug-icon', '測試除錯'], ['deliver', '調整交貨']].map(([i, t], k) => h('li', {}, h('i', {}, k + 1), ic(i, 'big'), h('b', {}, t)))),
   bench: () => h('div', {class: 'sc-bench'}, h('div', {class: 'l'}, h('b', {}, '左邊：引導'), h('i'), h('i'), h('i', {class: 'g'})), h('div', {class: 'r'}, h('b', {}, '右邊：真正的 Scratch'), h('img', {src: '/img/rooms/room2.webp', alt: ''}))),
-  steps: () => STEP_DEMO('next'),
+  steps: () => h('div', {}, ruleCardView({say: '玩家點到 Bug 怪，就加 1 分，Bug 怪跳到別的地方。', blocks: ['當角色被點擊', '變數 分數 改變 1', '定位到 隨機 位置']}, 1), STEP_DEMO('next')),
   hint: () => STEP_DEMO('hint', true),
   check: () => h('div', {class: 'checks'}, h('div', {class: 'ck ok'}, mark('ok'), h('span', {}, '卡卡有「當綠旗被點擊」')), h('div', {class: 'ck no'}, mark('no'), h('span', {}, '卡卡會往前移動', h('span', {class: 'fix'}, '「動作」裡的「移動 10 點」，接在綠旗下面。'))), h('div', {class: 'actions'}, h('span', {class: 'btn leaf pulse'}, ic('check'), '檢查作品'))),
   trial: () => h('div', {class: 'checks'}, h('div', {class: 'ck'}, '試跑中……請等 3 秒，先不要動滑鼠和鍵盤。'), h('div', {class: 'ck ok'}, mark('ok'), h('span', {}, '試跑：按方向鍵卡卡會走'))),
@@ -232,15 +236,24 @@ function showMap() {
             h('div', {class: 'lvs'}, u.levels.map((l, i) => {
               const st = lvStars(l.id);
               return h('button', {class: 'lv' + (st ? ' done' : '') + (nx && nx.l.id === l.id ? ' next' : ''), onclick: () => openLevel(l.id)},
-                h('span', {class: 'n'}, st ? '✓' : `${u.no}-${i + 1}`), h('span', {class: 't'}, l.title, h('span', {class: 'k'}, TYPE_LABEL[l.type])),
+                h('span', {class: 'n'}, st ? '✓' : `${u.no}-${i + 1}`), h('span', {class: 't'}, l.title, h('span', {class: 'k'}, `步驟 ${l.step + 1}・${SIX[l.step]}`)),
                 h('span', {class: 's', html: [1, 2, 3].map(n => n <= st ? '<b>★</b>' : '★').join('')}));
             }))));
       })),
       !openUnits().length ? h('div', {class: 'card'}, '老師還沒有開放單元，請等老師開放。') : null)));
 }
-const TYPE_LABEL = {sort: '分類任務', quiz: '小測驗', map: '找一找', code: '做做看', ask: '問需求', debug: '抓 Bug', power: '追加需求', deliver: '交貨', plan: '企劃單', free: '自由創作', test: '試玩檢查'};
+const TYPE_LABEL = {demo: '試玩拆解', rules: '規則卡', myrules: '規則卡', assets: '準備素材', sort: '分類任務', quiz: '小測驗', map: '找一找', code: '做做看', ask: '問需求', debug: '抓 Bug', power: '追加需求', deliver: '交貨', plan: '企劃單', free: '自由創作', test: '試玩檢查'};
 
 /* ================= 關卡共用 ================= */
+// 上方的六步驟進度條
+function sixStrip(step) { return h('span', {class: 'six'}, SIX.map((t, i) => h('i', {class: i < step ? 'past' : i === step ? 'cur' : ''}, i + 1, h('b', {}, t)))); }
+// 規則卡上的積木名稱，依分類上色
+function blockChip(t) {
+  const c = /^（/.test(t) ? 'note' : /^當/.test(t) ? 'ev' : /^(重複|如果|等待|停止)/.test(t) ? 'ctl' : /^變數/.test(t) ? 'var' : /^(定位|x |y |滑行|移動|面朝)/.test(t) ? 'mo' : /^(說出|造型|背景|尺寸|下一個背景)/.test(t) ? 'lk' : /^(碰到)/.test(t) ? 'se' : /^廣播/.test(t) ? 'ev' : /^播放/.test(t) ? 'snd' : 'mo';
+  return h('span', {class: 'blk ' + c}, t);
+}
+function ruleCardsOf(u) { const r = u.levels.find(x => x.type === 'rules'); return r ? r.rules : []; }
+function ruleCardView(r, i) { return h('div', {class: 'rcard'}, h('b', {}, `規則卡 ${i + 1}`), h('p', {}, r.say), h('div', {class: 'blks'}, r.blocks.map(blockChip))); }
 function openLevel(id) {
   const f = LEVEL(id); if (!f || !S.open.includes(f.u.id)) return showMap();
   const key = 'intro_' + f.u.id;
@@ -252,11 +265,11 @@ function openLevel(id) {
   if (EDITOR_TYPES.includes(f.l.type)) return bench(ctx);
   const app = setScreen('inlevel');
   const no = f.u.levels.indexOf(f.l) + 1;
-  app.append(h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: showMap}, '← 回大廳'), h('span', {class: 'title'}, `${f.u.no}-${no} ${f.l.title}`), h('span', {class: 'chip'}, '★ ' + totalStars())));
+  app.append(h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: showMap}, '← 回大廳'), h('span', {class: 'title'}, `${f.u.no}-${no} ${f.l.title}`), sixStrip(f.l.step), h('span', {class: 'chip'}, '★ ' + totalStars())));
   const stage = h('div', {class: 'stage'}); app.append(stage);
   stage.append(say(f.l.who, f.l.ask, {size: 'big', ctx}));
   const box = h('div', {class: 'card task'}); stage.append(box);
-  RUN[f.l.type](ctx, box, stage);
+  RUN[f.l.type](ctx, box, stage); CUR = ctx;
 }
 
 async function finish(ctx, extra) {
@@ -333,6 +346,70 @@ RUN.quiz = (ctx, box) => {
   q();
 };
 
+RUN.demo = (ctx, box, stage) => {
+  const {l} = ctx;
+  const cv = h('canvas', {class: 'democv', tabindex: 0});
+  const qbox = h('div', {class: 'card task'}, h('div', {class: 'intro'}, ic('play'), '先玩一次範例。玩完之後，這裡會出現拆解題。'));
+  let stopDemo = null, played = false;
+  const go = h('button', {class: 'btn', onclick: start}, [ic('play'), '開始試玩']);
+  const tip = {bug: '用滑鼠點 Bug 怪', fruit: '用鍵盤 ← → 移動籃子（手機可以用手指拖）', maze: '用鍵盤方向鍵開太空船'}[l.game];
+  box.append(h('div', {class: 'demowrap'}, cv, h('div', {class: 'demobar'}, h('span', {}, tip), go)));
+  stage.append(qbox);
+  const unlock = () => { if (played) return; played = true; qbox.innerHTML = ''; RUN.quiz(ctx, qbox); };
+  function start() { if (stopDemo) stopDemo(); cv.focus(); stopDemo = runDemo(cv, l.game, () => { go.textContent = '再玩一次'; unlock(); }); setTimeout(unlock, 25000); }
+  const c = cv.getContext('2d'); cv.width = 480; cv.height = 360; c.fillStyle = '#2b2247'; c.fillRect(0, 0, 480, 360); c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText('按「開始試玩」', 240, 185);
+  ctx.cleanup = () => stopDemo && stopDemo();
+};
+
+RUN.rules = (ctx, box) => {
+  const {l} = ctx; let i = 0;
+  const SLOT = [['when', '什麼時候'], ['cond', '在什麼情況（如果／重複）'], ['act', '做什麼']];
+  function card() {
+    box.innerHTML = '';
+    const R = l.rules[i], pick = {};
+    const fb = h('div');
+    box.append(h('div', {class: 'prog'}, l.rules.map((_, k) => h('i', {class: k < i ? 'ok' : k === i ? 'on' : ''}))),
+      h('div', {class: 'rsay'}, h('b', {}, `玩法第 ${i + 1} 句`), R.say),
+      h('div', {class: 'slots'}, SLOT.map(([k, t]) => h('div', {class: 'slot', 'data-k': k}, h('h4', {}, t), h('div', {class: 'chips'}, R[k].o.map((o, j) => h('button', {class: 'chip2', onclick: e => { pick[k] = j; e.currentTarget.parentNode.querySelectorAll('.chip2').forEach(x => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); e.currentTarget.closest('.slot').classList.remove('bad'); }}, o)))))),
+      h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '這張規則卡完成了'])), fb);
+    function check() {
+      const miss = SLOT.filter(([k]) => pick[k] === undefined);
+      if (miss.length) return toast(`「${miss[0][1]}」還沒選`);
+      const bad = SLOT.filter(([k]) => pick[k] !== R[k].c);
+      box.querySelectorAll('.slot').forEach(el => el.classList.toggle('bad', bad.some(([k]) => k === el.dataset.k)));
+      if (bad.length) { ctx.wrong++; face(ctx).mood('worried'); toast('有打紅框的地方再想想看'); return; }
+      box.querySelectorAll('.chip2').forEach(x => x.disabled = true);
+      fb.replaceWith(h('div', {class: 'why'}, h('b', {}, '翻成 Scratch 積木就是：'), h('div', {class: 'blks'}, R.blocks.map(blockChip)), R.mem ? h('p', {}, ic('hint'), R.mem) : null,
+        h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: () => { i++; if (i < l.rules.length) card(); else finish(ctx); }}, i + 1 < l.rules.length ? '下一張規則卡' : '完成 ✓'))));
+    }
+  }
+  card();
+};
+
+RUN.myrules = (ctx, box) => {
+  const {l} = ctx, plan = S.prog.plan || {}, rows = [];
+  const list = h('div', {class: 'myrules'}), err = h('div', {class: 'err'});
+  const sel = (opts, v) => { const el = h('select', {}, h('option', {value: ''}, '請選擇'), opts.map(o => h('option', {value: o}, o))); if (v) el.value = v; return el; };
+  function addRow(v = []) {
+    if (rows.length >= 6) return toast('最多六張');
+    const r = {when: sel(l.vocab.when, v[0]), cond: sel(l.vocab.cond, v[1]), act: sel(l.vocab.act, v[2]), say: h('input', {placeholder: '這張卡在遊戲裡是什麼意思？例如：拍到蚊子就加分', maxlength: 60, value: v[3] || ''})};
+    rows.push(r);
+    list.append(h('div', {class: 'myrule'}, h('b', {}, `規則卡 ${rows.length}`), r.say, h('div', {class: 'myslots'}, h('label', {}, '什麼時候', r.when), h('label', {}, '在什麼情況', r.cond), h('label', {}, '做什麼', r.act))));
+  }
+  const old = Object.keys(plan).filter(k => /^r\d$/.test(k)).sort().map(k => plan[k].split('｜'));
+  (old.length ? old : [[], [], []]).forEach(addRow);
+  box.append(plan.name ? h('div', {class: 'sheet'}, h('h3', {}, ic('list'), '我的企劃：' + plan.name), h('div', {}, h('span', {class: 'tag'}, '新規則'), plan.rule || '')) : null,
+    list, err, h('div', {class: 'actions'}, h('button', {class: 'btn ghost', onclick: () => addRow()}, '＋ 再加一張'), h('button', {class: 'btn leaf', onclick: submit}, [ic('send'), '完成我的規則卡'])));
+  async function submit() {
+    const done = rows.filter(r => r.when.value && r.cond.value && r.act.value && r.say.value.trim().length >= 2);
+    if (done.length < l.need) { ctx.wrong++; err.textContent = `至少要完整寫好 ${l.need} 張（三個選項都要選，也要寫它在遊戲裡的意思）。`; return; }
+    const p = {}; ['base', 'name', 'theme', 'player', 'rule', 'end'].forEach(k => { if (plan[k]) p[k] = plan[k]; });
+    done.slice(0, 6).forEach((r, i) => { p['r' + (i + 1)] = [r.when.value, r.cond.value, r.act.value, r.say.value.trim()].join('｜'); });
+    try { const j = await api('prog', {method: 'POST', body: {plan: p}}); S.prog = j.prog; } catch (e) { err.textContent = e.message; return; }
+    finish(ctx, {rules: done.length});
+  }
+};
+
 RUN.map = (ctx, box) => {
   const {l} = ctx; let i = 0;
   const qd = h('div', {class: 'qbox'}); let why = h('div');
@@ -390,6 +467,7 @@ RUN.plan = (ctx, box) => {
   })), err, h('div', {class: 'actions'}, h('button', {class: 'btn leaf', onclick: submit}, [ic('send'), '交出企劃單'])));
   async function submit() {
     const plan = {}; for (const f of l.fields) plan[f.k] = inp[f.k].value.trim();
+    Object.keys(S.prog.plan || {}).filter(k => /^r\d$/.test(k)).forEach(k => { plan[k] = S.prog.plan[k]; });
     const miss = l.fields.filter(f => !f.opts && plan[f.k].length < 2);
     if (miss.length) { ctx.wrong++; face(ctx).mood('think'); err.textContent = `「${miss[0].t}」還沒寫喔！`; inp[miss[0].k].focus(); return; }
     try { const r = await api('prog', {method: 'POST', body: {plan}}); S.prog = r.prog; } catch (e) { err.textContent = e.message; return; }
@@ -406,7 +484,7 @@ async function bench(ctx) {
   const side = h('div', {class: 'side'}), wrap = h('div', {class: 'edwrap'}), load = h('div', {class: 'edload'}, h('div', {class: 'spin'}), h('div', {}, '工作台準備中…第一次會慢一點'));
   wrap.append(load);
   app.append(h('div', {class: 'bench'},
-    h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: leave}, '← 存檔回大廳'), h('span', {class: 'title'}, `${u.no}-${no} ${l.title}｜${u.projectName}`), savedEl, h('span', {class: 'chip'}, '★ ' + totalStars())),
+    h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: leave}, '← 存檔回大廳'), h('span', {class: 'title'}, `${u.no}-${no} ${l.title}｜${u.projectName}`), sixStrip(l.step), savedEl, h('span', {class: 'chip'}, '★ ' + totalStars())),
     h('div', {class: 'benchin'}, side, wrap)));
   const unit = l.type === 'debug' ? null : u.id;
   BENCH = {ctx, unit, dirty: false, savedEl, timer: null};
@@ -451,26 +529,29 @@ async function ownWork(unit) {
 }
 function startFile(ctx) {
   const {u, l} = ctx;
-  if (u.id === 'u4') { const b = (S.prog.plan || {}).base || ''; return b.includes('接水果') ? 'u2_done' : b.includes('躲隕石') ? 'u3_done' : 'u4_blank'; }
+  if (u.id === 'u4') { const src = u4Base(); return src ? src + '_done' : 'u4_blank'; }
   return l.start || u.project;
 }
+const baseKey = () => 'sq-u4base-' + S.me.cls + '-' + S.me.seat;
+function u4Base() { const b = (S.prog.plan || {}).base || ''; return b.includes('Bug') ? 'u1' : b.includes('接水果') ? 'u2' : b.includes('迷宮') ? 'u3' : null; }
 async function loadProject(ctx) {
+  if (ctx.u.id === 'u4') E.loadBaseline(baseKey());
   const {u, l} = ctx;
   if (l.type === 'debug') { ctx.bug = bugVariant(l); return E.loadFromUrl(`/projects/${l.bugs[ctx.bug].start}.sb3`); }
   const mine = await ownWork(u.id).catch(() => null);
   if (mine) { ctx.fromOwn = true; return E.loadFromBlob(mine); }
   // 第四單元：從自己做過的遊戲改
   if (u.id === 'u4') {
-    const b = (S.prog.plan || {}).base || '';
-    const src = b.includes('接水果') ? 'u2' : b.includes('躲隕石') ? 'u3' : null;
+    const src = u4Base();
     const prev = src && await ownWork(src).catch(() => null);
-    if (prev) { ctx.fromOwn = true; return E.loadFromBlob(prev); }
+    if (prev) { ctx.fromOwn = true; await E.loadFromBlob(prev); } else await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`);
+    E.setBaseline(baseKey()); return;
   }
   return E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`);
 }
 async function resetToStart(ctx) {
   if (!confirm('要換成老師準備的起始作品嗎？\n你現在的作品會被蓋掉。')) return;
-  await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); BENCH.dirty = true; toast('已換成起始作品');
+  await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); if (ctx.u.id === 'u4') E.setBaseline(baseKey()); BENCH.dirty = true; toast('已換成起始作品');
 }
 
 // 引導步驟：一次專心做一步
@@ -515,7 +596,8 @@ PANEL.code = (ctx, body) => {
   const {l} = ctx;
   const ckBox = h('div', {}, checkList(l.items, null)), trialBox = h('div', {style: 'margin-top:6px'});
   const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '檢查作品']);
-  put(body, l.intro ? h('div', {class: 'intro'}, ic('book'), l.intro) : null,
+  const cards = (l.cards || []).map(i => ruleCardView(ruleCardsOf(ctx.u)[i], i));
+  put(body, cards.length ? [h('h3', {}, ic('list'), '這一關要做的規則卡'), cards] : null, l.intro ? h('div', {class: 'intro'}, ic('book'), l.intro) : null,
     h('h3', {}, ic('steps'), '步驟'), stepsBox(ctx, l.steps),
     h('h3', {}, ic('list'), '驗收清單'), ckBox, trialBox,
     h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 用起始作品')),
@@ -530,6 +612,8 @@ PANEL.code = (ctx, body) => {
     await autosave(true); stopBench(); finish(ctx);
   }
 };
+
+PANEL.assets = (ctx, body) => PANEL.code(ctx, body);
 
 PANEL.debug = (ctx, body) => {
   const {l} = ctx, B0 = l.bugs[ctx.bug];
@@ -581,12 +665,16 @@ PANEL.free = (ctx, body) => {
   const {l} = ctx, plan = S.prog.plan || {};
   const ckBox = h('div', {}, checkList(l.items, null));
   const btn = h('button', {class: 'btn leaf', onclick: check}, [ic('check'), '檢查我的遊戲']);
-  put(body, plan.name ? h('div', {class: 'sheet'}, h('h3', {}, ic('list'), '我的企劃單：' + plan.name), ['player', 'things', 'rule', 'end'].map((k, i) => h('div', {}, h('span', {class: 'tag'}, ['控制', '場上', '規則', '輸贏'][i]), plan[k] || ''))) : h('div', {class: 'intro'}, '還沒寫企劃單，建議先回上一關寫好。'),
+  const mine = Object.keys(plan).filter(k => /^r\d$/.test(k)).sort().map(k => plan[k].split('｜'));
+  put(body, plan.name ? h('div', {class: 'sheet'}, h('h3', {}, ic('list'), '我的企劃：' + plan.name), ['theme', 'player', 'rule', 'end'].map((k, i) => h('div', {}, h('span', {class: 'tag'}, ['主題', '玩家', '新規則', '輸贏'][i]), plan[k] || ''))) : h('div', {class: 'intro'}, '還沒寫企劃，建議先回第一關寫好。'),
+    mine.length ? [h('h3', {}, ic('list'), '我的規則卡'), mine.map((r, i) => h('div', {class: 'rcard'}, h('b', {}, `規則卡 ${i + 1}：${r[3] || ''}`), h('div', {class: 'blks'}, r.slice(0, 3).filter(x => x && x !== '不需要條件').map(blockChip))))] : null,
     h('h3', {}, ic('list'), `自動檢查（至少完成 ${l.need} 項）`), ckBox, h('div', {class: 'actions'}, btn, h('button', {class: 'btn ghost small', onclick: () => resetToStart(ctx)}, '↺ 重新開始')));
   async function check() {
     const S0 = E.scan(); ckBox.innerHTML = ''; ckBox.append(checkList(l.items, S0));
     const n = l.items.filter(it => { try { return it.ok(S0); } catch (e) { return false; } }).length;
     if (n < l.need) { ctx.wrong++; face(ctx).mood('worried', 2500); toast(`目前完成 ${n} 項，再做 ${l.need - n} 項就能過關`); return; }
+    const mustMiss = l.items.find(it => { try { return it.must && !it.ok(S0); } catch (e) { return it.must; } });
+    if (mustMiss) { ctx.wrong++; face(ctx).mood('worried', 2500); toast(`「${mustMiss.t}」一定要完成`); return; }
     await autosave(true); stopBench(); finish(ctx, {done: n});
   }
 };

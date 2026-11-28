@@ -70,7 +70,7 @@ VIEWS.prog = async main => {
         const tot = u.levels.reduce((a, l) => a + ((P.levels[l.id] || {}).stars || 0), 0);
         return h('tr', {}, h('td', {}, s.seat), h('td', {class: 'nm'}, s.name),
           u.levels.map(l => { const r = P.levels[l.id]; return h('td', {title: r ? `嘗試 ${r.tries || 1} 次・錯 ${r.wrong || 0}・提示 ${r.hints || 0}・${fmtMs(r.ms)}・${fmtT(r.at)}${r.extra && r.extra.mods ? '・模組 ' + r.extra.mods.join('、') : ''}${r.extra && r.extra.bug ? '・Bug ' + r.extra.bug : ''}` : '還沒做'}, stars(r && r.stars)); }),
-          h('td', {}, tot), u.id === 'u4' ? h('td', {style: 'text-align:left;white-space:normal;min-width:160px', title: P.plan ? Object.values(P.plan).join(' / ') : ''}, P.plan && P.plan.name ? `${P.plan.name}（${P.plan.type || ''}）` : '') : null,
+          h('td', {}, tot), u.id === 'u4' ? h('td', {style: 'text-align:left;white-space:normal;min-width:160px', title: P.plan ? Object.values(P.plan).join(' / ') : ''}, P.plan && P.plan.name ? `${P.plan.name}（${(P.plan.base || '').split('（')[0]}）` : '') : null,
           hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
       }))));
 };
