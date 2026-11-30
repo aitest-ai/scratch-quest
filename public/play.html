@@ -35,7 +35,7 @@
     root.render({isPlayerOnly: !SHOW, menuBarHidden: true, canSave: false, canEditTitle: false, backpackVisible: false, onVmInit: function (v) { vm = v; }});
     state.store.dispatch(GUI.setProjectId(String(GUI.defaultProjectId)));
     if (!SHOW) { state.store.dispatch({type: 'scratch-gui/mode/SET_PLAYER', isPlayerOnly: true}); state.store.dispatch({type: 'scratch-gui/mode/SET_FULL_SCREEN', isFullScreen: true}); }
-    var t = setInterval(async function () { if (vm && vm.editingTarget) { clearInterval(t); await vm.loadProject(buf); } }, 300);
+    var t = setInterval(async function () { if (vm && vm.editingTarget) { clearInterval(t); try { var fx = await import('/js/editor.js'); if (fx.fixCenters) buf = await fx.fixCenters(buf); } catch (e) { } await vm.loadProject(buf); } }, 300);
   } catch (e) { msg.textContent = e.message; }
 })();
 </script></body></html>

@@ -45,7 +45,19 @@ export async function loadFromUrl(url) {
   const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal);
   if (sp) ed.vm.setEditingTarget(sp.id);
 }
-export async function loadFromBlob(blob) { ed.vm.stopAll(); await ed.vm.loadProject(await blob.arrayBuffer()); const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id); }
+// 舊版起始作品的圖片中心點算錯（背景會偏到右下）：載入前直接修正作品檔
+const OUR_ART = {"4324831602d3d57a469d6c8fee4b0510": [36.0, 31.0], "58eb050d3b087318beb164c5ea734bd0": [19.5, 27.0], "21ca24b7dd94a28af01e5f10e9a642c5": [23.5, 23.0], "c70b3db130e20cb5358df4b1d7e0d125": [22.5, 26.0], "9dcadb08fa9ad7f4329854d08e1a4dec": [27.5, 35.0], "1eefd10a042a51f56a3540a34d9acde4": [22.75, 27.0], "9bededa751694aa9399e0d2778e3bb8f": [23.25, 25.0], "982dff5547793526c2e2775bbebb0cdb": [25.25, 35.0], "efd34b0bb93097b1fbe078f71706a51f": [30.25, 32.0], "82ab78d61cb0287e6bd59160c6688380": [240.0, 180.0], "cd9994b15a92104688e258e91d0b387c": [240.0, 180.0], "39b9dea705528e898981e68b6f6e343b": [33.75, 36.0], "27f376acd58c6c5a3c89edf6b8df8736": [34.5, 46.0], "f1ad7cc067844a78d01263219e26b8b7": [240.0, 180.0], "2dc0185593d7ecf0e5938dd6f9914700": [240.0, 180.0], "3f97cc334ce553e0a664c5797be34fae": [240.0, 180.0], "45e8ccb2429d8091d990f19cc242cf04": [240.0, 180.0], "40a01465b080b3af0c78d2145a382416": [240.0, 180.0]};
+let zipLib = null;
+const loadZip = () => zipLib || (zipLib = new Promise((ok, no) => { if (window.JSZip) return ok(window.JSZip); const sc = document.createElement('script'); sc.src = '/js/vendor/jszip.min.js'; sc.onload = () => ok(window.JSZip); sc.onerror = no; document.head.append(sc); }));
+export async function fixCenters(buf) {
+  const JSZip = await loadZip(), zip = await JSZip.loadAsync(buf), f = zip.file('project.json'); if (!f) return buf;
+  const j = JSON.parse(await f.async('string')); let n = 0;
+  j.targets.forEach(t => (t.costumes || []).forEach(c => { const w = OUR_ART[c.assetId]; if (w && c.bitmapResolution === 2 && Math.abs(c.rotationCenterX - w[0]) < 0.6 && Math.abs(c.rotationCenterY - w[1]) < 0.6) { c.rotationCenterX = w[0] * 2; c.rotationCenterY = w[1] * 2; n++; } }));
+  if (!n) return buf;
+  zip.file('project.json', JSON.stringify(j));
+  return zip.generateAsync({type: 'arraybuffer'});
+}
+export async function loadFromBlob(blob) { ed.vm.stopAll(); let buf = await blob.arrayBuffer(); try { buf = await fixCenters(buf); } catch (e) { console.warn('fixCenters', e); } await ed.vm.loadProject(buf); const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id); }
 export const saveBlob = () => ed.vm.saveProjectSb3();
 // 記下範本的大小，第四單元用來判斷學生有沒有加新規則
 export function setBaseline(key) {

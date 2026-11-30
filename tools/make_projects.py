@@ -72,8 +72,8 @@ class P:
         self.assets[md5 + '.' + ext] = data
         from PIL import Image
         w, h = Image.open(path).size
-        return {'assetId': md5, 'name': name, 'md5ext': md5 + '.' + ext, 'dataFormat': ext, 'rotationCenterX': w / 4,
-                'rotationCenterY': h / 4, 'bitmapResolution': 2}
+        return {'assetId': md5, 'name': name, 'md5ext': md5 + '.' + ext, 'dataFormat': ext, 'rotationCenterX': w / 2,
+                'rotationCenterY': h / 2, 'bitmapResolution': 2}
 
     def sprite(self, name, art, x, y, blocks=None, visible=True, local_vars=None, label=None, extra=(), size=100):
         png = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art', art + '.png')
