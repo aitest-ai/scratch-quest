@@ -387,3 +387,14 @@ body.inbench{overflow:hidden}
 .lv.bonus .n{background:#ffe7a3;color:#8a5a00}
 th.bonus{background:#fff4d6}
 .lv .n.long{font-size:11px;letter-spacing:-.5px}
+.bonusbox.locked{opacity:.75;border-style:dashed;border-color:#d8cdb8;background:#faf6ee;display:flex;flex-direction:column;gap:2px}
+.bonusbox.locked .sum{font-weight:700;display:flex;align-items:center;gap:6px}
+.bonusbox.locked .k{font-size:13px;color:var(--mut)}
+.reward{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:12px 16px;border-radius:18px;background:linear-gradient(120deg,#c9f0ff,#7cc8f0);box-shadow:0 4px 0 #4a9fcf;cursor:pointer;color:#10304a}
+.reward .rimg{width:84px;height:60px;object-fit:cover;border-radius:12px}
+.reward>div{flex:1}
+.reward b{font-size:18px}
+.reward .k{font-size:14px;opacity:.85}
+.reward.locked{background:#e9edf3;box-shadow:0 4px 0 #c9d0db;color:#5b6783}
+.petscr{display:flex;flex-direction:column;height:100vh}
+.petfr{flex:1;width:100%;border:0;background:#e9edf6}

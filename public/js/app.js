@@ -217,6 +217,9 @@ const playEnding = () => showStory(ENDING, showMap, {bg: 'ending'});
 const ROOM_COLOR = {u1: ['#ffd08a', '#ff9e6b'], u2: ['#bfe9a8', '#5fc48a'], u3: ['#9fb2ff', '#4b3f9e'], u4: ['#ffc2dc', '#c86fd1']};
 const mainLv = u => u.levels.filter(l => !l.bonus), bonusLv = u => u.levels.filter(l => l.bonus);
 const unitDoneOf = u => mainLv(u).every(l => lvStars(l.id));
+// 獎勵要交貨之後才開放
+const delivered = uid => !!(S.prog.works[uid] && S.prog.works[uid].final);
+const anyDelivered = () => Object.keys(S.prog.works || {}).some(delivered);
 function nextLevel() { for (const u of openUnits()) for (const l of mainLv(u)) if (!lvStars(l.id)) return {u, l}; return null; }
 function showMap() {
   const app = setScreen();
@@ -227,6 +230,10 @@ function showMap() {
       h('div', {class: 'guide'}, av('kaka'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
         nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始'))
           : h('span', {}, '目前開放的關卡你都完成了！想拿更多星星，可以回去重玩。'))),
+      h('div', {class: 'reward' + (anyDelivered() ? '' : ' locked'), onclick: () => anyDelivered() ? showPet() : toast('交出第一份作品（單元最後的「交貨」）就會開放')},
+        h('img', {class: 'rimg', src: '/img/rooms/reward.webp', alt: '', onerror: e => e.target.remove()}),
+        h('div', {}, h('b', {}, '獎勵區：畫筆海洋世界'), h('div', {class: 'k'}, anyDelivered() ? `畫一隻自己的魚放進水族箱，全班都看得到！用你的 ★ ${totalStars()} 顆星星換飼料和新生物。` : '交出第一份作品之後開放：自己畫魚、布置水族箱，還能看全班的水族館。')),
+        h('span', {class: 'btn small' + (anyDelivered() ? '' : ' ghost')}, anyDelivered() ? [ic('play'), '進去看看'] : [ic('key'), '交貨後開放'])),
       h('div', {class: 'rooms'}, openUnits().map((u, ui) => {
         const got = mainLv(u).reduce((s, l) => s + lvStars(l.id), 0), max = mainLv(u).length * 3;
         const lvBtn = (l, label) => { const st = lvStars(l.id);
@@ -241,9 +248,10 @@ function showMap() {
           h('div', {class: 'body'}, h('h2', {}, u.title), h('div', {class: 'sub'}, u.sub),
             h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(got / max * 100)}%`})),
             h('div', {class: 'lvs'}, mainLv(u).map((l, i) => lvBtn(l, `${u.no}-${i + 1}`))),
-            bl.length ? h('details', {class: 'bonusbox', open: unitDoneOf(u) || bdone > 0 ? '' : null},
-              h('summary', {}, ic('trophy'), `加分挑戰區（${bdone}/${bl.length}）`, h('span', {class: 'k'}, unitDoneOf(u) ? '做完主線了，來挑戰吧！' : '主線做完再來挑戰，不做也能拿徽章')),
-              h('div', {class: 'lvs'}, bl.map((l, i) => lvBtn(l, `★${i + 1}`)))) : null));
+            bl.length ? (delivered(u.id) ? h('details', {class: 'bonusbox', open: ''},
+              h('summary', {}, ic('trophy'), `加分挑戰區（${bdone}/${bl.length}）`, h('span', {class: 'k'}, '交貨完成，挑戰開放了！不做也不影響徽章')),
+              h('div', {class: 'lvs'}, bl.map((l, i) => lvBtn(l, `★${i + 1}`))))
+              : h('div', {class: 'bonusbox locked'}, h('div', {class: 'sum'}, ic('key'), `加分挑戰區（${bl.length} 個挑戰）`), h('span', {class: 'k'}, '完成這個單元的「交貨」就會開放'))) : null));
       })),
       !openUnits().length ? h('div', {class: 'card'}, '老師還沒有開放單元，請等老師開放。') : null)));
 }
@@ -259,9 +267,15 @@ function blockChip(t) {
 }
 function ruleCardsOf(u) { const r = u.levels.find(x => x.type === 'rules'); return r ? r.rules : []; }
 function ruleCardView(r, i) { return h('div', {class: 'rcard'}, h('b', {}, `規則卡 ${i + 1}`), h('p', {}, r.say), h('div', {class: 'blks'}, r.blocks.map(blockChip))); }
+function showPet() {
+  const app = setScreen('inpet');
+  app.append(h('div', {class: 'petscr'}, h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: showMap}, '← 回大廳'), h('span', {class: 'title'}, '獎勵區：畫筆海洋世界'), h('span', {class: 'chip'}, '★ ' + totalStars())),
+    h('iframe', {src: '/pet.html?embed=1', title: '畫筆海洋世界', class: 'petfr'})));
+}
 const lvNo = (u, l) => l.bonus ? '★' + (bonusLv(u).indexOf(l) + 1) : `${u.no}-${mainLv(u).indexOf(l) + 1}`;
 function openLevel(id) {
   const f = LEVEL(id); if (!f || !S.open.includes(f.u.id)) return showMap();
+  if (f.l.bonus && !delivered(f.u.id)) { toast('完成這個單元的「交貨」，加分挑戰才會開放'); return showMap(); }
   const key = 'intro_' + f.u.id;
   if (UNIT_INTRO[f.u.id] && !S.prog.seen[key]) {
     S.prog.seen[key] = 1; api('prog', {method: 'POST', body: {seen: {[key]: 1}}}).catch(() => { });

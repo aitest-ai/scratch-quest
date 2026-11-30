@@ -36,7 +36,7 @@ export default async function handler(req, res) {
     }
     if (a === 'prog' && req.method === 'POST') {
       const b = await body(req), prog = Object.assign(blank(), await getJson(P));
-      if (b.id && /^u\dl\d+$/.test(b.id)) {
+      if (b.id && /^u\d(l\d+|r|b\d+)$/.test(b.id)) {
         const old = prog.levels[b.id] || {tries: 0};
         const n = {...old, tries: (old.tries || 0) + 1, at: Date.now()};
         const stars = Math.max(0, Math.min(3, b.stars | 0));

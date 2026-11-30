@@ -33,7 +33,7 @@ async function start() {
   draw();
 }
 function draw() {
-  const items = [['prog', '學習進度', 'chart'], ['open', '單元開放', 'unlock'], ['roster', '班級名單', 'students']].concat(ME.role === 'admin' ? [['acc', '老師帳號', 'key']] : []).concat([['pw', '我的密碼', 'gear']]);
+  const items = [['prog', '學習進度', 'chart'], ['open', '單元開放', 'unlock'], ['pet', '全班水族館', 'trophy'], ['roster', '班級名單', 'students']].concat(ME.role === 'admin' ? [['acc', '老師帳號', 'key']] : []).concat([['pw', '我的密碼', 'gear']]);
   const menu = h('div', {class: 'menu'}, items.map(([k, t, i]) => h('button', {class: view === k ? 'on' : '', onclick: () => { view = k; draw(); }}, ic(i), t)),
     view === 'prog' ? [h('div', {class: 'grp'}, '單元'), UNITS.map(u => h('button', {class: curUnit === u.id ? 'on' : '', onclick: () => { curUnit = u.id; draw(); }}, `${u.no}. ${u.title}`))] : null);
   const main = h('div', {class: 'main'});
@@ -51,6 +51,25 @@ const fmtT = t => t ? new Date(t).toLocaleString('zh-TW', {month: 'numeric', day
 const stars = n => h('span', {class: n ? 'st' : 'st0'}, '★'.repeat(n || 0) + '☆'.repeat(3 - (n || 0)));
 
 const VIEWS = {};
+// 獎勵區：全班水族館（即時）
+let petFrame = null;
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.t !== 'petready' || !petFrame || e.source !== petFrame.contentWindow) return;
+  petFrame.contentWindow.postMessage({t: 'petinit', pin: tok, nm: {}}, location.origin);
+});
+VIEWS.pet = async main => {
+  const box = h('div', {}), msg = h('span', {class: 'note'});
+  const cm = h('input', {type: 'checkbox'}), cs = h('input', {type: 'checkbox'});
+  main.append(h('h2', {}, '全班水族館'), h('div', {class: 'sum'}, '學生交出第一份作品後，就能進大廳的「獎勵區」畫生物，用課程拿到的星星換飼料和新生物。這裡可以看全班的生物即時游動，在「每位同學」裡移除不適合的作品。'),
+    h('div', {class: 'row'}, clsPicker(() => draw()), h('button', {class: 'btn small', onclick: open}, [ic('play'), '開啟全班水族館'])),
+    h('div', {class: 'row'}, h('b', {}, '學生可用的主題：'), h('label', {}, '水族世界（固定開啟）'), h('label', {}, cm, ' 草地'), h('label', {}, cs, ' 太空'), h('button', {class: 'btn ghost small', onclick: saveSc}, '儲存'), msg), box);
+  if (!curCls) return;
+  const H = {Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json'};
+  try { const r = await fetch('/api/pet?tank=1&cls=' + encodeURIComponent(curCls), {headers: H, cache: 'no-store'}); const d = await r.json(); cm.checked = (d.scenes || []).includes('meadow'); cs.checked = (d.scenes || []).includes('space'); } catch (e) { }
+  async function saveSc() { msg.textContent = '儲存中…'; try { const r = await fetch('/api/pet', {method: 'POST', headers: H, body: JSON.stringify({cls: curCls, act: 'cfg', scenes: {meadow: cm.checked, space: cs.checked}})}); msg.textContent = r.ok ? '已儲存（學生重新整理後生效）' : '儲存失敗'; } catch (e) { msg.textContent = '儲存失敗'; } }
+  function open() { box.innerHTML = ''; petFrame = h('iframe', {src: '/pet.html?tv=1&cls=' + encodeURIComponent(curCls), title: '全班水族館', style: 'width:100%;height:calc(100vh - 60px);min-height:600px;border:2px solid #ddd;border-radius:12px;margin-top:10px;background:#e9edf6'}); box.append(petFrame); }
+};
+
 VIEWS.prog = async main => {
   const u = UNITS.find(x => x.id === curUnit);
   const box = h('div', {}, '讀取中…');
