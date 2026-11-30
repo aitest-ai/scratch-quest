@@ -73,7 +73,9 @@ export function scan() {
       vars: Object.values(t.variables || {}).map(v => String(v[0]).trim()), costumes: (t.costumes || []).map(c => ({id: c.assetId, name: c.name}))};
   });
   const sprites = T.filter(t => !t.isStage), stage = T.find(t => t.isStage);
-  const pick = n => n === undefined || n === '*' ? T : T.filter(t => t.name === n);
+  // 名字比對時忽略空白和全形半形差異；指定的角色找不到、而且只有一個角色時，就看那一個角色
+  const nm = x => String(x == null ? '' : x).normalize('NFKC').replace(/\s+/g, '');
+  const pick = n => { if (n === undefined || n === '*') return T; const r = T.filter(t => nm(t.name) === nm(n)); if (r.length || n === 'Stage') return r; const sp = T.filter(t => !t.isStage); return sp.length === 1 ? sp : r; };
   const field = (t, id, f) => { const b = t.B[id]; return b && b.fields && b.fields[f] ? b.fields[f][0] : null; };
   const menuOf = (t, b, inp, f) => { const i = b.inputs && b.inputs[inp]; if (!i) return null; const ref = typeof i[1] === 'string' ? i[1] : null; return ref ? field(t, ref, f) : null; };
   const num = (t, b, inp) => { const i = b.inputs && b.inputs[inp]; if (!i) return 0; if (Array.isArray(i[1])) return Number(i[1][1]) || 0; return NaN; };
@@ -116,7 +118,9 @@ export function scan() {
   const varBlocks = (op, name) => T.flatMap(t => Object.values(t.B).filter(b => b.opcode === op && b.fields && b.fields.VARIABLE && String(b.fields.VARIABLE[0]).trim() === name).map(b => ({t, b})));
   const hex = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const S = {
-    names: sprites.map(t => t.name),
+    names: sprites.map(t => nm(t.name)),
+    // 給學生看的現況：有哪些角色、變數、每個角色有幾串程式
+    info: () => ({sprites: sprites.map(t => ({name: t.name, scripts: Object.values(t.B).filter(b => b.topLevel && HATS.has(b.opcode)).length, vars: t.vars})), stageScripts: Object.values(stage.B).filter(b => b.topLevel && HATS.has(b.opcode)).length, gvars: stage.vars}),
     backdrop: (stage.raw.costumes[stage.raw.currentCostume] || {}).name,
     backdropCount: stage.raw.costumes.length,
     backdrops: stage.raw.costumes.map(c => c.name),
@@ -140,7 +144,7 @@ export function scan() {
     anyGlobal: () => stage.vars.length > 0,
     loose: n => pick(n).reduce((s, t) => s + Object.entries(t.B).filter(([, b]) => b.topLevel && !b.shadow && !HATS.has(b.opcode)).length, 0),
     inHat: (n, hat, op) => pick(n).some(t => Object.entries(t.B).some(([id, b]) => b.opcode === op && t.B[t.top(id)] && t.B[t.top(id)].opcode === hat)),
-    touches: (n, other) => pick(n).some(t => Object.values(t.B).some(b => b.opcode === 'sensing_touchingobject' && menuOf(t, b, 'TOUCHINGOBJECTMENU', 'TOUCHINGOBJECTMENU') === other)),
+    touches: (n, other) => pick(n).some(t => Object.values(t.B).some(b => b.opcode === 'sensing_touchingobject' && nm(menuOf(t, b, 'TOUCHINGOBJECTMENU', 'TOUCHINGOBJECTMENU')) === nm(other))),
     keys: n => {
       const out = {}; KEYS.forEach(k => { out[k] = {x: 0, y: 0}; });
       pick(n).forEach(t => Object.entries(t.B).forEach(([id, b]) => {

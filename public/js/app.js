@@ -612,6 +612,15 @@ function checkList(items, S0) {
     return h('div', {class: 'ck ' + (S0 ? (ok ? 'ok' : 'no') : '')}, mark(S0 ? (ok ? 'ok' : 'no') : ''), h('span', {}, it.t, S0 && !ok ? h('span', {class: 'fix'}, bad || it.hint) : null));
   }));
 }
+// 沒過關時，列出作品現在的樣子，方便學生和老師對照
+function nowBox(S0) {
+  let I; try { I = S0.info(); } catch (e) { return null; }
+  return h('details', {class: 'nowbox'}, h('summary', {}, '看看我的作品現在有什麼'),
+    h('div', {}, '角色：', I.sprites.map(x => h('span', {class: 'tag'}, `${x.name}（${x.scripts} 串程式）`))),
+    h('div', {}, '變數（適用於所有角色）：', I.gvars.length ? I.gvars.join('、') : '沒有'),
+    I.sprites.some(x => x.vars.length) ? h('div', {}, '變數（僅適用當前角色）：', I.sprites.filter(x => x.vars.length).map(x => `${x.name}：${x.vars.join('、')}`).join('；')) : null,
+    I.stageScripts ? h('div', {}, `舞台上有 ${I.stageScripts} 串程式（這一關的程式要放在角色上，不是舞台）`) : null);
+}
 const allOk = (items, S0) => items.every(it => { try { return !!it.ok(S0); } catch (e) { return false; } });
 
 async function runTrial(ctx, trial, out) {
@@ -640,7 +649,7 @@ PANEL.code = (ctx, body) => {
     let ok = allOk(l.items, S0);
     if (ok && l.trial) ok = await runTrial(ctx, l.trial, trialBox);
     btn.disabled = false;
-    if (!ok) { ctx.wrong++; face(ctx).mood('worried', 2500); toast('還差一點！看看清單上打叉的地方'); return; }
+    if (!ok) { ctx.wrong++; face(ctx).mood('worried', 2500); toast('還差一點！看看清單上打叉的地方'); trialBox.append(nowBox(S0)); return; }
     await autosave(true); stopBench(); finish(ctx);
   }
 };

@@ -398,3 +398,4 @@ th.bonus{background:#fff4d6}
 .reward.locked{background:#e9edf3;box-shadow:0 4px 0 #c9d0db;color:#5b6783}
 .petscr{display:flex;flex-direction:column;height:100vh}
 .petfr{flex:1;width:100%;border:0;background:#e9edf6}
+.nowbox{margin-top:8px;font-size:14px;background:#f7f3ea;border-radius:10px;padding:6px 10px}.nowbox summary{cursor:pointer;font-weight:700}.nowbox .tag{margin:2px}
