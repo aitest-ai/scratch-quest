@@ -90,10 +90,22 @@ VIEWS.prog = async main => {
         return h('tr', {}, h('td', {}, s.seat), h('td', {class: 'nm'}, s.name),
           u.levels.map(l => { const r = P.levels[l.id]; return h('td', {title: r ? `嘗試 ${r.tries || 1} 次・錯 ${r.wrong || 0}・提示 ${r.hints || 0}・${fmtMs(r.ms)}・${fmtT(r.at)}${r.extra && r.extra.mods ? '・模組 ' + r.extra.mods.join('、') : ''}${r.extra && r.extra.bug ? '・Bug ' + r.extra.bug : ''}` : '還沒做'}, stars(r && r.stars)); }),
           h('td', {}, tot), u.id === 'u4' ? h('td', {style: 'text-align:left;white-space:normal;min-width:160px', title: P.plan ? Object.values(P.plan).join(' / ') : ''}, P.plan && P.plan.name ? `${P.plan.name}（${(P.plan.base || '').split('（')[0]}）` : '') : null,
-          hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
+          hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at)), (w.hist || []).length ? [' ', h('button', {class: 'btn ghost small', onclick: () => histBox(d.cls, s, u, w)}, '備份 ' + w.hist.length)] : null] : '') : null);
       }))));
 };
 const tNo = (u, l) => l.bonus ? `${u.no}-挑戰${u.levels.filter(x => x.bonus).indexOf(l) + 1}` : `${u.no}-${u.levels.filter(x => !x.bonus).indexOf(l) + 1}`;
+// 作品備份：可以試玩以前的版本，或還原回去
+function histBox(cls, s, u, w) {
+  const play = v => `/play.html?cls=${encodeURIComponent(cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}&v=${v}`;
+  const ov = h('div', {class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); }}, h('div', {class: 'card', style: 'max-width:520px;width:92vw;max-height:80vh;overflow:auto'},
+    h('h3', {}, `${s.seat} 號 ${s.name}｜${u.title} 的備份`),
+    h('div', {class: 'sum'}, '每次存檔前會把舊版留一份（最多 12 份）。先按「試玩」確認是哪一版，再按「還原」。還原前，現在的版本也會先備份起來，不會不見。'),
+    [...w.hist].reverse().map(v => h('div', {class: 'row', style: 'justify-content:space-between;border-bottom:1px solid #eee;padding:6px 0'}, h('span', {}, new Date(v).toLocaleString('zh-TW')),
+      h('span', {}, h('a', {class: 'btn sky small', target: '_blank', href: play(v)}, [ic('play'), '試玩']), ' ',
+        h('button', {class: 'btn small', onclick: async ev => { if (!confirm('確定要把作品還原成 ' + new Date(v).toLocaleString('zh-TW') + ' 的版本嗎？')) return; ev.target.disabled = true; try { await api('restore', {method: 'POST', body: {cls, seat: s.seat, unit: u.id, v}}); alert('已還原。請學生回大廳再進入關卡（或重新整理），就會看到還原的版本。'); ov.remove(); draw(); } catch (e) { alert(e.message); ev.target.disabled = false; } }}, '還原')))),
+    h('div', {class: 'actions'}, h('button', {class: 'btn ghost', onclick: () => ov.remove()}, '關閉'))));
+  document.body.append(ov);
+}
 function csv() {
   const d = window.__cls; if (!d) return;
   const lv = UNITS.flatMap(u => u.levels.map(l => ({id: l.id, t: `${tNo(u, l)} ${l.title}`})));

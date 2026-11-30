@@ -1,5 +1,5 @@
 // 老師端 API：管理員發老師帳號，老師管理自己的班級
-import {getJson, getBuf, putJson} from './_lib/store.js';
+import {getJson, getBuf, putJson, putBuf} from './_lib/store.js';
 import {sign, who, mkPw, checkPw, accounts, saveAccounts, adminRec, roster, saveRoster, openUnits, DEFAULT_OPEN, myClasses, OPEN} from './_lib/auth.js';
 import {send, body, q} from './_lib/http.js';
 export const config = {api: {bodyParser: {sizeLimit: '2mb'}}};
@@ -90,8 +90,20 @@ export default async function handler(req, res) {
     if (a === 'file') {
       const c = String(Q.cls || ''), seat = Number(Q.seat) | 0, unit = String(Q.unit || '');
       if (!can(c) || !UNITS.includes(unit)) return send(res, 403, {error: '不能看這份作品'});
-      const buf = await getBuf(`work/${c}/${seat}/${unit}.sb3`); if (!buf) return send(res, 404, {error: '還沒有作品'});
+      const v = Number(Q.v) || 0;
+      const buf = await getBuf(v ? `work/${c}/${seat}/hist/${unit}/${v}.sb3` : `work/${c}/${seat}/${unit}.sb3`); if (!buf) return send(res, 404, {error: '還沒有作品'});
       res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
+    }
+    // 還原學生作品到之前的某個備份（還原前會先把現在的版本也備份起來）
+    if (a === 'restore' && req.method === 'POST') {
+      const c = String(b.cls || ''), seat = Number(b.seat) | 0, unit = String(b.unit || ''), v = Number(b.v) || 0;
+      if (!can(c) || !UNITS.includes(unit) || !v) return send(res, 403, {error: '不能還原這份作品'});
+      const P = `prog/${c}/${seat}.json`, prog = await getJson(P); if (!prog || !prog.works || !prog.works[unit]) return send(res, 404, {error: '沒有作品'});
+      const old = await getBuf(`work/${c}/${seat}/hist/${unit}/${v}.sb3`); if (!old) return send(res, 404, {error: '找不到這個備份'});
+      const w = prog.works[unit], cur = await getBuf(`work/${c}/${seat}/${unit}.sb3`), ts = Date.now();
+      if (cur) { await putBuf(`work/${c}/${seat}/hist/${unit}/${ts}.sb3`, cur); w.hist = (w.hist || []).concat(ts); }
+      await putBuf(`work/${c}/${seat}/${unit}.sb3`, old); w.at = ts; w.restored = v; await putJson(P, prog);
+      return send(res, 200, {ok: true});
     }
     send(res, 404, {error: '沒有這個功能'});
   } catch (e) { console.error(e); send(res, 500, {error: '伺服器忙碌，請再試一次'}); }

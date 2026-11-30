@@ -1,5 +1,5 @@
 // 學生端 API
-import {getJson, putJson, getBuf, putBuf} from './_lib/store.js';
+import {getJson, putJson, getBuf, putBuf, del} from './_lib/store.js';
 import {sign, who, roster, openUnits, DEFAULT_OPEN, shareId} from './_lib/auth.js';
 import {send, body, q} from './_lib/http.js';
 export const config = {api: {bodyParser: {sizeLimit: '4.5mb'}}};
@@ -60,8 +60,18 @@ export default async function handler(req, res) {
       const b = await body(req);
       if (!b.sb3) return send(res, 400, {error: '沒有作品檔'});
       const buf = Buffer.from(b.sb3, 'base64'); if (buf.length > 3_200_000) return send(res, 413, {error: '作品太大了（超過 3MB），試著刪掉一些很大的圖片或聲音'});
-      await putBuf(fp, buf);
       const prog = Object.assign(blank(), await getJson(P)), w = prog.works[unit] || {saves: 0};
+      // 備份：蓋掉之前先把舊版留一份（每 3 分鐘最多一份；從起始作品存、或新檔明顯變小時一定留）
+      if (w.at) {
+        const old = await getBuf(fp), hist = w.hist || [], lastH = hist.length ? hist[hist.length - 1] : 0;
+        const risky = b.base === 'start' || (old && buf.length < old.length * 0.6);
+        if (old && (risky || Date.now() - lastH > 180000)) {
+          const ts = Date.now(); await putBuf(`work/${me.cls}/${me.seat}/hist/${unit}/${ts}.sb3`, old);
+          hist.push(ts); while (hist.length > 12) { const d = hist.shift(); await del(`work/${me.cls}/${me.seat}/hist/${unit}/${d}.sb3`); }
+          w.hist = hist;
+        }
+      }
+      await putBuf(fp, buf);
       w.saves = (w.saves || 0) + 1; w.at = Date.now(); w.size = buf.length;
       if (b.final) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
       prog.works[unit] = w; await putJson(P, prog);

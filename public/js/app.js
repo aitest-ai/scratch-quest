@@ -45,7 +45,18 @@ function say(who, text, opt = {}) {
 /* ---------- 狀態與 API ---------- */
 const S = {tok: localStorage.getItem('sq-tok'), me: null, prog: null, open: []};
 async function api(a, {method = 'GET', body, query = ''} = {}) {
-  const r = await fetch(`/api/s?a=${a}${query}`, {method, headers: {'Content-Type': 'application/json', ...(S.tok ? {Authorization: 'Bearer ' + S.tok} : {})}, body: body ? JSON.stringify(body) : undefined});
+  // 連線不穩時自動重試（最多 3 次），每次最多等 25 秒
+  let r = null, err = null;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 25000);
+      r = await fetch(`/api/s?a=${a}${query}`, {method, signal: ac.signal, headers: {'Content-Type': 'application/json', ...(S.tok ? {Authorization: 'Bearer ' + S.tok} : {})}, body: body ? JSON.stringify(body) : undefined});
+      clearTimeout(tm);
+      if (r.status < 500) break;
+    } catch (e) { err = e; r = null; }
+    await new Promise(ok => setTimeout(ok, 1000 * (k + 1)));
+  }
+  if (!r) throw new Error('網路好像斷了，請再試一次');
   if (r.status === 401 && a !== 'login') { logout(); throw new Error('請重新登入'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || '連線失敗，請再試一次');
@@ -513,10 +524,18 @@ async function bench(ctx) {
   side.append(say(l.who, l.ask, {size: 'sm', ctx}));
   const body = h('div'); side.append(body);
   const host = document.getElementById('scratchHost'); if (host) host.style.display = '';
+  const dog = setTimeout(() => { if (load.isConnected && !load.querySelector('.loaderr')) load.append(h('div', {class: 'loaderr'}, h('div', {}, '等太久了嗎？網路可能比較慢。'), h('button', {class: 'btn small', onclick: () => location.reload()}, [ic('replay'), '重新載入']))); }, 30000);
   await E.mount(wrap);
   document.getElementById('scratchHost').style.display = '';
-  try { await loadProject(ctx); } catch (e) { toast('作品載入失敗：' + e.message); }
-  load.remove();
+  try { await loadProject(ctx); }
+  catch (e) {
+    // 載入失敗：停止存檔，避免把錯的內容存回去
+    BENCH.unit = null;
+    load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, '作品沒有載入成功'), h('div', {}, e.message), h('div', {}, '你的作品還在伺服器上，沒有被改到。請按下面的按鈕重新載入。'),
+      h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳'))));
+    return;
+  }
+  load.remove(); clearTimeout(dog);
   if (!E.editor.vm.__sqHook) { E.editor.vm.__sqHook = 1; E.editor.vm.on('PROJECT_CHANGED', () => { if (BENCH) BENCH.dirty = true; }); }
   setTimeout(() => { if (BENCH) BENCH.dirty = false; }, 800);
   clearInterval(BENCH.timer); BENCH.timer = setInterval(() => autosave(false), 60000);
@@ -531,7 +550,7 @@ async function autosave(force, final = false, title = '') {
     BENCH.savedEl.textContent = '存檔中…';
     const blob = await E.saveBlob();
     const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-    const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title}});
+    const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title, base: BENCH.ctx.fromOwn ? 'own' : 'start'}});
     S.prog.works[BENCH.unit] = j.work; if (BENCH) { BENCH.dirty = false; BENCH.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}); }
     return j.work;
   } catch (e) { if (BENCH) BENCH.savedEl.textContent = '沒存到！'; toast('存檔失敗：' + e.message); return null; }
@@ -544,10 +563,22 @@ function bugVariant(l) {
   if (!keys.includes(v)) { v = keys[Math.random() * keys.length | 0]; localStorage.setItem(k, v); }
   return v;
 }
+// 讀自己的作品：連線不穩時重試，真的讀不到就丟錯（絕對不能換成起始作品再存回去，會蓋掉學生的作品）
 async function ownWork(unit) {
   if (!S.prog.works[unit]) return null;
-  const r = await fetch('/api/s?a=work&unit=' + unit, {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store'});
-  return r.ok ? r.blob() : null;
+  let last = null;
+  for (let k = 0; k < 4; k++) {
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      const r = await fetch('/api/s?a=work&unit=' + unit, {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store', signal: ac.signal});
+      clearTimeout(tm);
+      if (r.status === 404) return null;
+      if (r.ok) { const b = await r.blob(); if (b.size > 100) return b; }
+      last = new Error('伺服器回應 ' + r.status);
+    } catch (e) { last = e; }
+    await new Promise(r => setTimeout(r, 1200 * (k + 1)));
+  }
+  throw new Error('讀不到你的作品（' + (last && last.message || '連線問題') + '）');
 }
 function startFile(ctx) {
   const {u, l} = ctx;
@@ -563,12 +594,12 @@ async function loadProject(ctx) {
     if (!ctx.bugs) { const v = bugVariant(l), ks = Object.keys(l.bugs), k0 = ks.indexOf(v); ctx.bugs = ks.slice(k0).concat(ks.slice(0, k0)).slice(0, l.need || 1); ctx.bi = 0; }
     ctx.bug = ctx.bugs[ctx.bi]; return E.loadFromUrl(`/projects/${l.bugs[ctx.bug].start}.sb3`);
   }
-  const mine = await ownWork(u.id).catch(() => null);
+  const mine = await ownWork(u.id);
   if (mine) { ctx.fromOwn = true; return E.loadFromBlob(mine); }
   // 第四單元：從自己做過的遊戲改
   if (u.id === 'u4') {
     const src = u4Base();
-    const prev = src && await ownWork(src).catch(() => null);
+    const prev = src && await ownWork(src);
     if (prev) { ctx.fromOwn = true; await E.loadFromBlob(prev); } else await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`);
     E.setBaseline(baseKey()); return;
   }

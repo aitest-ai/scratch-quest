@@ -22,7 +22,7 @@
       var tok = localStorage.getItem('sq-ttok'); if (!tok) throw new Error('請先登入老師後台');
       title = (P.get('n') || '') + ' 的' + (U[P.get('unit')] || '作品');
       document.getElementById('m').textContent = P.get('cls') + ' ' + P.get('seat') + ' 號';
-      var r2 = await fetch('/api/t?a=file&cls=' + encodeURIComponent(P.get('cls')) + '&seat=' + P.get('seat') + '&unit=' + P.get('unit'), {headers: {Authorization: 'Bearer ' + tok}});
+      var r2 = await fetch('/api/t?a=file&cls=' + encodeURIComponent(P.get('cls')) + '&seat=' + P.get('seat') + '&unit=' + P.get('unit') + (P.get('v') ? '&v=' + P.get('v') : ''), {headers: {Authorization: 'Bearer ' + tok}});
       if (!r2.ok) throw new Error((await r2.json()).error || '讀取失敗'); buf = await r2.arrayBuffer();
     }
     document.getElementById('t').textContent = title; document.title = title;
