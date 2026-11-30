@@ -54,7 +54,8 @@ export default async function handler(req, res) {
       const unit = String(Q.unit || ''); if (!UNITS.includes(unit)) return send(res, 400, {error: '單元不對'});
       const fp = `work/${me.cls}/${me.seat}/${unit}.sb3`;
       if (req.method === 'GET') {
-        const buf = await getBuf(fp); if (!buf) return send(res, 404, {error: '還沒有作品'});
+        const v = Number(Q.v) || 0;
+        const buf = await getBuf(v ? `work/${me.cls}/${me.seat}/hist/${unit}/${v}.sb3` : fp); if (!buf) return send(res, 404, {error: '還沒有作品'});
         res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
       }
       const b = await body(req);

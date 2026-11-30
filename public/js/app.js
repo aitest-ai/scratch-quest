@@ -532,7 +532,8 @@ async function bench(ctx) {
     // 載入失敗：停止存檔，避免把錯的內容存回去
     BENCH.unit = null;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, '作品沒有載入成功'), h('div', {}, e.message), h('div', {}, '你的作品還在伺服器上，沒有被改到。請按下面的按鈕重新載入。'),
-      h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳'))));
+      h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳')),
+      e.canFresh ? h('div', {class: 'k'}, '重新載入好幾次都不行的話，可以請老師確認後按：', h('br'), h('button', {class: 'btn ghost small', onclick: () => { if (!confirm('要從老師準備的起始作品重新開始嗎？\n舊的作品會留在備份裡，老師可以幫你找回來。')) return; sessionStorage.setItem('sq-fresh-' + ctx.u.id, '1'); location.reload(); }}, '從起始作品重新開始')) : null));
     return;
   }
   load.remove(); clearTimeout(dog);
@@ -564,13 +565,13 @@ function bugVariant(l) {
   return v;
 }
 // 讀自己的作品：連線不穩時重試，真的讀不到就丟錯（絕對不能換成起始作品再存回去，會蓋掉學生的作品）
-async function ownWork(unit) {
+async function ownWork(unit, v) {
   if (!S.prog.works[unit]) return null;
   let last = null;
   for (let k = 0; k < 4; k++) {
     try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
-      const r = await fetch('/api/s?a=work&unit=' + unit, {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store', signal: ac.signal});
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
+      const r = await fetch('/api/s?a=work&unit=' + unit + (v ? '&v=' + v : ''), {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store', signal: ac.signal});
       clearTimeout(tm);
       if (r.status === 404) return null;
       if (r.ok) { const b = await r.blob(); if (b.size > 100) return b; }
@@ -594,8 +595,20 @@ async function loadProject(ctx) {
     if (!ctx.bugs) { const v = bugVariant(l), ks = Object.keys(l.bugs), k0 = ks.indexOf(v); ctx.bugs = ks.slice(k0).concat(ks.slice(0, k0)).slice(0, l.need || 1); ctx.bi = 0; }
     ctx.bug = ctx.bugs[ctx.bi]; return E.loadFromUrl(`/projects/${l.bugs[ctx.bug].start}.sb3`);
   }
-  const mine = await ownWork(u.id);
-  if (mine) { ctx.fromOwn = true; return E.loadFromBlob(mine); }
+  // 學生選了「從起始作品重新開始」：舊作品伺服器會先備份
+  const freshKey = 'sq-fresh-' + u.id;
+  if (sessionStorage.getItem(freshKey)) { sessionStorage.removeItem(freshKey); ctx.fromOwn = false; BENCH.dirty = true; return E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); }
+  let mine = null, firstErr = null;
+  try { mine = await ownWork(u.id); } catch (e) { firstErr = e; }
+  if (mine) { try { ctx.fromOwn = true; return await E.loadFromBlob(mine); } catch (e) { firstErr = new Error('作品檔案打不開（' + e.message + '）'); } }
+  if (firstErr) {
+    // 原本的檔案讀不到或打不開：自動找最近的備份
+    const hist = ((S.prog.works[u.id] || {}).hist || []).slice().reverse();
+    for (const v of hist) {
+      try { const b = await ownWork(u.id, v); if (b) { await E.loadFromBlob(b); ctx.fromOwn = true; BENCH.dirty = true; toast('原本的檔案打不開，已經幫你找回 ' + new Date(v).toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}) + ' 的備份'); return; } } catch (e) { }
+    }
+    firstErr.canFresh = true; throw firstErr;
+  }
   // 第四單元：從自己做過的遊戲改
   if (u.id === 'u4') {
     const src = u4Base();
