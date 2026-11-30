@@ -63,7 +63,7 @@ export default async function handler(req, res) {
       await putBuf(fp, buf);
       const prog = Object.assign(blank(), await getJson(P)), w = prog.works[unit] || {saves: 0};
       w.saves = (w.saves || 0) + 1; w.at = Date.now(); w.size = buf.length;
-      if (b.final) { await putBuf(`work/${me.cls}/${me.seat}/${unit}.final.sb3`, buf); w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
+      if (b.final) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
       prog.works[unit] = w; await putJson(P, prog);
       return send(res, 200, {ok: true, work: w});
     }

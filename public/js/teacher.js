@@ -82,7 +82,7 @@ VIEWS.prog = async main => {
   box.innerHTML = '';
   box.append(h('div', {class: 'sum'}, `${d.cls} 共 ${d.students.length} 人。本單元${d.open.includes(u.id) ? '已開放' : '尚未開放'}。滑鼠移到星星上可以看嘗試次數、錯誤、提示和花費時間。`),
     h('div', {class: 'tbl'}, h('table', {},
-      h('tr', {}, h('th', {}, '座號'), h('th', {}, '姓名'), u.levels.map(l => h('th', {title: l.title, class: l.bonus ? 'bonus' : null}, tNo(u, l), h('small', {class: 'd'}, l.title))), h('th', {}, '星星'), u.id === 'u4' ? h('th', {}, '企劃') : null, hasWork ? h('th', {}, '繳交的作品') : null),
+      h('tr', {}, h('th', {}, '座號'), h('th', {}, '姓名'), u.levels.map(l => h('th', {title: l.title, class: l.bonus ? 'bonus' : null}, tNo(u, l), h('small', {class: 'd'}, l.title))), h('th', {}, '星星'), u.id === 'u4' ? h('th', {}, '企劃') : null, hasWork ? h('th', {}, '作品') : null),
       h('tr', {}, h('th', {}, ''), h('th', {}, '完成人數'), u.levels.map(l => h('th', {}, doneN(l))), h('th', {}), u.id === 'u4' ? h('th', {}) : null, hasWork ? h('th', {}) : null),
       d.students.map(s => {
         const P = s.prog || {levels: {}, works: {}, plan: {}}, w = (P.works || {})[u.id];
@@ -90,7 +90,7 @@ VIEWS.prog = async main => {
         return h('tr', {}, h('td', {}, s.seat), h('td', {class: 'nm'}, s.name),
           u.levels.map(l => { const r = P.levels[l.id]; return h('td', {title: r ? `嘗試 ${r.tries || 1} 次・錯 ${r.wrong || 0}・提示 ${r.hints || 0}・${fmtMs(r.ms)}・${fmtT(r.at)}${r.extra && r.extra.mods ? '・模組 ' + r.extra.mods.join('、') : ''}${r.extra && r.extra.bug ? '・Bug ' + r.extra.bug : ''}` : '還沒做'}, stars(r && r.stars)); }),
           h('td', {}, tot), u.id === 'u4' ? h('td', {style: 'text-align:left;white-space:normal;min-width:160px', title: P.plan ? Object.values(P.plan).join(' / ') : ''}, P.plan && P.plan.name ? `${P.plan.name}（${(P.plan.base || '').split('（')[0]}）` : '') : null,
-          hasWork ? h('td', {}, w && w.final ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final))] : w ? h('span', {class: 'tag'}, '還沒交（最後存檔 ' + fmtT(w.at) + '）') : '') : null);
+          hasWork ? h('td', {}, w ? [h('a', {class: 'btn sky small', target: '_blank', href: `/play.html?cls=${encodeURIComponent(d.cls)}&seat=${s.seat}&unit=${u.id}&n=${encodeURIComponent(s.name)}`}, [ic('play'), '試玩']), ' ', w.final ? h('span', {class: 'tag ok'}, '已交 ' + fmtT(w.final)) : h('span', {class: 'tag'}, '存檔 ' + fmtT(w.at))] : '') : null);
       }))));
 };
 const tNo = (u, l) => l.bonus ? `${u.no}-挑戰${u.levels.filter(x => x.bonus).indexOf(l) + 1}` : `${u.no}-${u.levels.filter(x => !x.bonus).indexOf(l) + 1}`;
