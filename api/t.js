@@ -90,7 +90,7 @@ export default async function handler(req, res) {
     if (a === 'file') {
       const c = String(Q.cls || ''), seat = Number(Q.seat) | 0, unit = String(Q.unit || '');
       if (!can(c) || !UNITS.includes(unit)) return send(res, 403, {error: '不能看這份作品'});
-      const buf = await getBuf(`work/${c}/${seat}/${unit}.sb3`); if (!buf) return send(res, 404, {error: '還沒有作品'});
+      const buf = (await getBuf(`work/${c}/${seat}/${unit}.final.sb3`)) || (await getBuf(`work/${c}/${seat}/${unit}.sb3`)); if (!buf) return send(res, 404, {error: '還沒有作品'});
       res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
     }
     send(res, 404, {error: '沒有這個功能'});
