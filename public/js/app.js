@@ -552,6 +552,7 @@ async function autosave(force, final = false, title = '') {
     const blob = await E.saveBlob();
     const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
     const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title, base: BENCH.ctx.fromOwn ? 'own' : 'start'}});
+    if (BENCH && BENCH.ctx) BENCH.ctx.fromOwn = true;
     S.prog.works[BENCH.unit] = j.work; if (BENCH) { BENCH.dirty = false; BENCH.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}); }
     return j.work;
   } catch (e) { if (BENCH) BENCH.savedEl.textContent = '沒存到！'; toast('存檔失敗：' + e.message); return null; }

@@ -65,7 +65,7 @@ export default async function handler(req, res) {
       // 備份：蓋掉之前先把舊版留一份（每 3 分鐘最多一份；從起始作品存、或新檔明顯變小時一定留）
       if (w.at) {
         const old = await getBuf(fp), hist = w.hist || [], lastH = hist.length ? hist[hist.length - 1] : 0;
-        const risky = b.base === 'start' || (old && buf.length < old.length * 0.6);
+        const risky = (b.base === 'start' && w.base !== 'start') || (old && buf.length < old.length * 0.6);
         if (old && (risky || Date.now() - lastH > 180000)) {
           const ts = Date.now(); await putBuf(`work/${me.cls}/${me.seat}/hist/${unit}/${ts}.sb3`, old);
           hist.push(ts); while (hist.length > 12) { const d = hist.shift(); await del(`work/${me.cls}/${me.seat}/hist/${unit}/${d}.sb3`); }
@@ -73,6 +73,7 @@ export default async function handler(req, res) {
         }
       }
       await putBuf(fp, buf);
+      w.base = b.base === 'start' ? 'start' : 'own';
       w.saves = (w.saves || 0) + 1; w.at = Date.now(); w.size = buf.length;
       if (b.final) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
       prog.works[unit] = w; await putJson(P, prog);
