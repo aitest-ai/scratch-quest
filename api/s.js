@@ -51,7 +51,8 @@ export default async function handler(req, res) {
       return send(res, 200, {ok: true, prog});
     }
     if (a === 'work') {
-      const unit = String(Q.unit || ''); if (!UNITS.includes(unit)) return send(res, 400, {error: '單元不對'});
+      const unit = String(Q.unit || ''); if (!UNITS.includes(unit) && !/^u[1-4]b\d$/.test(unit)) return send(res, 400, {error: '單元不對'});
+      const isBonus = !UNITS.includes(unit);
       const fp = `work/${me.cls}/${me.seat}/${unit}.sb3`;
       if (req.method === 'GET') {
         const v = Number(Q.v) || 0;
@@ -75,7 +76,7 @@ export default async function handler(req, res) {
       await putBuf(fp, buf);
       w.base = b.base === 'start' ? 'start' : 'own';
       w.saves = (w.saves || 0) + 1; w.at = Date.now(); w.size = buf.length;
-      if (b.final) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
+      if (b.final && !isBonus) { w.final = Date.now(); w.share = shareId(me.cls, me.seat, unit); await putJson(`share/${w.share}.json`, {cls: me.cls, seat: me.seat, name: me.name, unit, at: Date.now(), title: String(b.title || '').slice(0, 40)}); }
       prog.works[unit] = w; await putJson(P, prog);
       return send(res, 200, {ok: true, work: w});
     }

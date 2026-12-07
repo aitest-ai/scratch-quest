@@ -519,7 +519,8 @@ async function bench(ctx) {
   app.append(h('div', {class: 'bench'},
     h('div', {class: 'lvtop'}, h('button', {class: 'btn ghost small', onclick: leave}, '← 存檔回大廳'), h('span', {class: 'title'}, `${lvNo(u, l)} ${l.title}｜${u.projectName}`), sixStrip(l.step), savedEl, h('span', {class: 'chip'}, '★ ' + totalStars())),
     h('div', {class: 'benchin'}, side, wrap)));
-  const unit = l.type === 'debug' ? null : u.id;
+  // 加分挑戰每一題各存一份（第一次進來時從主線作品複製）
+  const unit = l.type === 'debug' ? null : l.bonus ? l.id : u.id;
   BENCH = {ctx, unit, dirty: false, savedEl, timer: null};
   side.append(say(l.who, l.ask, {size: 'sm', ctx}));
   const body = h('div'); side.append(body);
@@ -595,6 +596,12 @@ async function loadProject(ctx) {
   if (l.type === 'debug') {
     if (!ctx.bugs) { const v = bugVariant(l), ks = Object.keys(l.bugs), k0 = ks.indexOf(v); ctx.bugs = ks.slice(k0).concat(ks.slice(0, k0)).slice(0, l.need || 1); ctx.bi = 0; }
     ctx.bug = ctx.bugs[ctx.bi]; return E.loadFromUrl(`/projects/${l.bugs[ctx.bug].start}.sb3`);
+  }
+  if (l.bonus) {
+    const mineB = await ownWork(l.id);
+    if (mineB) { ctx.fromOwn = true; return E.loadFromBlob(mineB); }
+    const base = await ownWork(u.id);
+    if (base) { ctx.fromOwn = true; await E.loadFromBlob(base); BENCH.dirty = true; return; }
   }
   // 學生選了「從起始作品重新開始」：舊作品伺服器會先備份
   const freshKey = 'sq-fresh-' + u.id;

@@ -400,3 +400,4 @@ th.bonus{background:#fff4d6}
 .petfr{flex:1;width:100%;border:0;background:#e9edf6}
 .nowbox{margin-top:8px;font-size:14px;background:#f7f3ea;border-radius:10px;padding:6px 10px}.nowbox summary{cursor:pointer;font-weight:700}.nowbox .tag{margin:2px}
 .loaderr{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;margin-top:14px;background:#fff;padding:14px 18px;border-radius:14px;max-width:420px}
+td .mini{margin-left:4px;font-size:12px;text-decoration:none;background:#e3f2ff;border-radius:6px;padding:0 5px}
