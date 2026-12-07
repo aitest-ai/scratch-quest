@@ -93,7 +93,7 @@ async function showLogin() {
   if (!classes.length) { err.textContent = err.textContent || '老師還沒有建立班級名單。'; }
   const last = JSON.parse(localStorage.getItem('sq-last') || '{}');
   cls.append(h('option', {value: ''}, '請選班級'), ...classes.map(c => h('option', {value: c.cls}, c.cls)));
-  const fillStu = () => { stu.innerHTML = ''; const c = classes.find(x => x.cls === cls.value); stu.append(h('option', {value: ''}, c ? '請選名字' : '先選班級'), ...(c ? c.students.map(s => h('option', {value: s.seat}, `${s.seat} 號 ${s.name}`)) : [])); };
+  const fillStu = () => { stu.innerHTML = ''; const c = classes.find(x => x.cls === cls.value); stu.append(h('option', {value: ''}, c ? '請選名字' : '先選班級'), ...(c ? c.students.map(s => h('option', {value: s.seat}, s.name)) : [])); };
   cls.onchange = () => { fillStu(); err.textContent = ''; };
   if (last.cls && classes.some(c => c.cls === last.cls)) { cls.value = last.cls; fillStu(); }
   else fillStu();
@@ -236,7 +236,7 @@ function showMap() {
   const app = setScreen();
   const nx = nextLevel();
   app.append(h('div', {class: 'hall'},
-    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.seat} 號 ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
+    h('div', {class: 'top'}, h('span', {class: 'brand'}, ic('logo', 'lg'), STUDIO), h('span', {class: 'chip'}, `${S.me.cls} ${S.me.name}`), h('span', {class: 'chip stars'}, `★ ${totalStars()}`), h('button', {class: 'btn ghost small', onclick: replayOpening}, [ic('replay'), '重看開場']), h('button', {class: 'btn ghost small', onclick: logout}, '登出')),
     h('div', {class: 'hallin'},
       h('div', {class: 'guide'}, av('kaka'), h('div', {class: 'bubble'}, h('b', {class: 'nm'}, '卡卡'),
         nx ? h('span', {}, `${S.me.name}，下一關是「${nx.u.title}」的〈${nx.l.title}〉，我們出發吧！ `, h('button', {class: 'btn small', onclick: () => openLevel(nx.l.id)}, '開始'))

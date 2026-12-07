@@ -298,7 +298,7 @@ function count(){const cl=st.mode==='class',L=curL();$('#cap').textContent=cap()
  const h=$('#fl');h.innerHTML='';
  if(!cl)L.forEach((o,i)=>{const d=document.createElement('div');d.className='f';const c=document.createElement('canvas');c.width=o.img.width;c.height=o.img.height;c.getContext('2d').drawImage(o.img,0,0);d.appendChild(c);const x=document.createElement('button');x.textContent='✕';x.title='移走';x.onclick=async()=>{if(x.dataset.s!=='1'){x.dataset.s='1';x.textContent='確定？';setTimeout(()=>{x.dataset.s='';x.textContent='✕'},2500);return}const id=o.cid;L.splice(i,1);st.list[st.scene].splice(i,1);count();if(id)post({act:'del',id});say('移走了')};d.appendChild(x);h.appendChild(d)});
  $('#cap0').style.display=cl||TV?'none':'';
- $('#hintfeed').textContent=cl?'全班一共 '+L.length+' 隻。每隻下面是座號。按住拖曳＝移動視角，滾輪＝放大縮小，點一下＝丟'+SC().feed+'。':'點一下畫面＝丟'+SC().feed+'；點生物＝牠會開心翻一圈。'}
+ $('#hintfeed').textContent=cl?'全班一共 '+L.length+' 隻。'+(TV?'每隻下面是座號和名字。':'寫著「我的」就是你畫的。')+'按住拖曳＝移動視角，滾輪＝放大縮小，點一下＝丟'+SC().feed+'。':'點一下畫面＝丟'+SC().feed+'；點生物＝牠會開心翻一圈。'}
 const WC={w:3200,h:1000},FLC=WC.h-70,cam={x:0,y:0,z:1,init:false};
 const isCl=()=>st.mode==='class';let SCN=['aqua'];const alw=sc=>TV||SCN.includes(sc);
 function act(x,y){
@@ -639,7 +639,7 @@ async function pollTank(force){
   const want=new Map(items.filter(i=>!i.hid).map(i=>[i.id,i]));
   for(const sc in liveC){liveC[sc]=liveC[sc].filter(o=>want.has(o.cid))}
   const have=new Set();for(const sc in liveC)liveC[sc].forEach(o=>have.add(o.cid));
-  for(const [k,i] of want){if(have.has(k)||!SCENES[i.sc])continue;const tag=(String(i.seat)===String(SEAT())&&!TV?'我 ':'')+i.seat+'號 '+(NM[i.seat]||'');addCreature(i.sc,i.kid,imgUrl(i.seat,i.id),true,liveC,tag,i.id)}
+  for(const [k,i] of want){if(have.has(k)||!SCENES[i.sc])continue;const tag=TV?i.seat+'號 '+(NM[i.seat]||''):(String(i.seat)===String(SEAT())?'我的':'');addCreature(i.sc,i.kid,imgUrl(i.seat,i.id),true,liveC,tag,i.id)}
   count();if(TV&&st.mode==='list')renderList()}catch(e){}
  tankBusy=false}
 setInterval(pollTank,8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollTank()});
@@ -655,7 +655,7 @@ async function boot(){
  if(TV){document.body.classList.add('tv');$('#mList').style.display='';$('#mMine').style.display='none';st.mode='class';$('#vView').style.display='';$('#who').textContent=ME.cls;st.feed=999;
   await new Promise(ok=>{let t=setTimeout(ok,1500);addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.t!=='petinit')return;PINV=e.data.pin||'';NM=Object.assign({},e.data.nm||{});clearTimeout(t);ok()},{once:true});try{parent.postMessage({t:'petready'},location.origin)}catch(e){}});
   ribbon();stars();modeUI();scenesBar();count();pollTank(true);return}
- $('#who').textContent=ME.seat+' 號 '+(ME.name||'');
+ $('#who').textContent=ME.name||'';
  try{const r=await fetch('/api/pet?cls='+encodeURIComponent(ME.cls)+'&seat='+encodeURIComponent(ME.seat),{headers:H(),cache:'no-store'});if(r.status===401){$('#win').innerHTML='<div class="login">登入過期了，請回到「星光遊戲工作室」重新登入。</div>';return}if(!r.ok)throw 0;const d=await r.json(),m=d.meta||{};
   if(!d.unlocked){$('#win').innerHTML='<div class="login">交出第一份作品（任一單元的「交貨」）之後，水族館就會開放喔！</div>';return}
   st.earned=d.earned||0;st.spent=m.spent||0;st.stars=Math.max(0,st.earned-st.spent);st.feed=m.init?m.feed:6;if(m.buy)st.buy=m.buy;SCN=d.scenes||['aqua'];if(SCENES[m.scene]&&alw(m.scene))st.scene=m.scene;if(m.sand)st.sand=m.sand;if(m.on)Object.assign(st.on,m.on);if(m.kind)Object.assign(st.kind,m.kind);
