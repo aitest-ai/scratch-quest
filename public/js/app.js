@@ -592,31 +592,33 @@ async function bench(ctx) {
   // 加分挑戰每一題各存一份（第一次進來時從主線作品複製）
   const unit = l.type === 'debug' ? null : l.bonus ? l.id : u.id;
   BENCH = {ctx, unit, dirty: false, savedEl, timer: null, ready: false};
-  const t0 = performance.now(); let tMount = 0;
+  const t0 = performance.now(); let tMount = 0; const myB = BENCH;
   side.append(say(l.who, l.ask, {size: 'sm', ctx}));
   const body = h('div'); side.append(body);
   const host = document.getElementById('scratchHost'); if (host) host.style.display = '';
   const dog = setTimeout(() => { clog('slow', {stage: tMount ? 'project' : 'editor', s: Math.round((performance.now() - t0) / 1000)}); if (load.isConnected && !load.querySelector('.loaderr')) load.append(h('div', {class: 'loaderr'}, h('div', {}, '等太久了嗎？網路可能比較慢。'), h('button', {class: 'btn small', onclick: () => location.reload()}, [ic('replay'), '重新載入']))); }, 30000);
   try { await E.mount(wrap); }
   catch (e) {
-    clog('mountfail', e.message); clearTimeout(dog); if (BENCH) BENCH.unit = null;
+    clog('mountfail', e.message); clearTimeout(dog); myB.unit = null; if (BENCH !== myB) return;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, 'Scratch 編輯器沒有打開'), h('div', {}, e.message), h('div', {}, '作品都還在，請按「重新載入」再試一次。'),
       h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳'))));
     return;
   }
+  if (BENCH !== myB) { clearTimeout(dog); return; } // 學生已經離開這一關了
   tMount = performance.now();
   document.getElementById('scratchHost').style.display = '';
   try { await loadProject(ctx); }
   catch (e) {
     clog('loadfail', {msg: e.message, s: Math.round((performance.now() - t0) / 1000)});
     // 載入失敗：停止存檔，避免把錯的內容存回去
-    if (BENCH) BENCH.unit = null;
+    myB.unit = null; clearTimeout(dog); if (BENCH !== myB) return;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, '作品沒有載入成功'), h('div', {}, e.message), h('div', {}, '你的作品還在伺服器上，沒有被改到。請按下面的按鈕重新載入。'),
       h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳')),
       e.canFresh ? h('div', {class: 'k'}, '重新載入好幾次都不行的話，可以請老師確認後按：', h('br'), h('button', {class: 'btn ghost small', onclick: () => { if (!confirm('要從老師準備的起始作品重新開始嗎？\n舊的作品會留在備份裡，老師可以幫你找回來。')) return; sessionStorage.setItem('sq-fresh-' + ctx.u.id, '1'); location.reload(); }}, '從起始作品重新開始')) : null));
     return;
   }
-  load.remove(); clearTimeout(dog); BENCH.ready = true;
+  clearTimeout(dog); if (BENCH !== myB) return; // 載入期間學生離開了：什麼都不做，也不存
+  load.remove(); BENCH.ready = true;
   const tot = (performance.now() - t0) / 1000; if (tot > 15) clog('slowok', {mount: Math.round((tMount - t0) / 1000), total: Math.round(tot)});
   if (!E.editor.vm.__sqHook) { E.editor.vm.__sqHook = 1; E.editor.vm.on('PROJECT_CHANGED', () => { if (BENCH) BENCH.dirty = true; }); }
   setTimeout(() => { if (BENCH) BENCH.dirty = false; }, 800);
@@ -729,7 +731,9 @@ async function loadProject(ctx) {
 }
 async function resetToStart(ctx) {
   if (!confirm('要換成老師準備的起始作品嗎？\n你現在的作品會被蓋掉。')) return;
-  await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); if (ctx.u.id === 'u4') E.setBaseline(baseKey()); BENCH.dirty = true; toast('已換成起始作品');
+  const B = BENCH; if (B) B.ready = false;
+  try { await E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); } finally { if (B) B.ready = true; }
+  if (ctx.u.id === 'u4') E.setBaseline(baseKey()); if (B) B.dirty = true; toast('已換成起始作品（舊的作品老師那邊有備份）');
 }
 
 // 第二層提示：從步驟文字裡抓出「積木名稱」，排成積木
@@ -840,7 +844,7 @@ PANEL.debug = (ctx, body) => {
       btn.remove();
       res.append(h('div', {class: 'actions'}, h('button', {class: 'btn', onclick: async () => {
         ctx.bi = bi + 1; body.innerHTML = ''; body.append(h('div', {class: 'ck'}, '載入下一份作品中…'));
-        try { await loadProject(ctx); } catch (e) { toast('作品載入失敗：' + e.message); }
+        if (BENCH) BENCH.ready = false; try { await loadProject(ctx); } catch (e) { toast('作品載入失敗：' + e.message); } if (BENCH) BENCH.ready = true;
         body.innerHTML = ''; PANEL.debug(ctx, body);
       }}, '修好一份了！下一份 →')));
       return;

@@ -66,12 +66,17 @@ export async function fixCenters(buf) {
 export const errText = e => { if (!e) return '不明原因'; if (e.message) return e.message; try { return JSON.stringify(e).slice(0, 500); } catch (x) { return String(e); } };
 // 修補常見的壞資料（數字變成 NaN、變數值不是數字或文字、積木資料缺漏……）
 const BLANK_SVG = '<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"></svg>', BLANK_ID = md5(new TextEncoder().encode(BLANK_SVG));
-async function repair(raw) {
+async function repair(raw) { return (await sanitize(raw, true)).buf; }
+// 檢查並修補作品檔；changed 表示有修改到東西
+export async function sanitize(raw, force = false) {
+  const before = { s: null };
   const JSZip = await loadZip(), zip = await JSZip.loadAsync(raw), pj = zip.file('project.json'); if (!pj) throw new Error('作品檔裡沒有 project.json');
-  const j = JSON.parse(await pj.async('string')), num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : (isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
+  const txt = await pj.async('string'); before.s = txt;
+  const j = JSON.parse(txt), num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : (isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
   const okVal = v => (typeof v === 'number' && isFinite(v)) || typeof v === 'string' || typeof v === 'boolean' ? v : (v == null ? 0 : String(v));
   j.meta = j.meta || {semver: '3.0.0', vm: '0.2.0', agent: ''}; j.meta.semver = j.meta.semver || '3.0.0';
   j.extensions = Array.isArray(j.extensions) ? j.extensions : []; j.monitors = Array.isArray(j.monitors) ? j.monitors.filter(m => m && typeof m === 'object') : [];
+  j.monitors.forEach(m => { if ('value' in m) m.value = Array.isArray(m.value) ? m.value.map(okVal) : okVal(m.value); ['x', 'y', 'width', 'height', 'sliderMin', 'sliderMax'].forEach(k => { if (k in m) m[k] = num(m[k]); }); });
   j.targets = (j.targets || []).filter(t => t && typeof t === 'object');
   if (!j.targets.some(t => t.isStage)) j.targets.unshift({isStage: true, name: 'Stage'});
   j.targets.sort((x, y) => (y.isStage ? 1 : 0) - (x.isStage ? 1 : 0));
@@ -92,8 +97,10 @@ async function repair(raw) {
     if (!t.isStage) { t.x = num(t.x); t.y = num(t.y); t.size = num(t.size, 100); t.direction = num(t.direction, 90); t.visible = t.visible !== false; t.draggable = !!t.draggable; if (!['all around', 'left-right', "don't rotate"].includes(t.rotationStyle)) t.rotationStyle = 'all around'; }
     else { t.tempo = num(t.tempo, 60); t.videoTransparency = num(t.videoTransparency, 50); if (!['on', 'off', 'on-flipped'].includes(t.videoState)) t.videoState = 'off'; }
   });
-  zip.file('project.json', JSON.stringify(j));
-  return zip.generateAsync({type: 'arraybuffer'});
+  const out = JSON.stringify(j);
+  if (!force && out === JSON.stringify(JSON.parse(before.s))) return {buf: raw, changed: false};
+  zip.file('project.json', out);
+  return {buf: await zip.generateAsync({type: 'arraybuffer', compression: 'DEFLATE', compressionOptions: {level: 6}}), changed: true};
 }
 export async function loadFromBlob(blob) {
   ed.vm.stopAll();
@@ -109,7 +116,13 @@ export async function loadFromBlob(blob) {
   ed.lastRepair = first || '';
   const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id);
 }
-export const saveBlob = async () => { const b = await ed.vm.saveProjectSb3(); try { return await shrink(b); } catch (e) { console.warn('shrink', e); return b; } };
+// 存檔：先縮小大圖，再檢查有沒有 Scratch 會拒絕打開的資料（例如變數變成 NaN），有的話存檔前就先修好
+export const saveBlob = async () => {
+  let b = await ed.vm.saveProjectSb3();
+  try { b = await shrink(b); } catch (e) { console.warn('shrink', e); }
+  try { const r = await sanitize(await b.arrayBuffer()); if (r.changed) { ed.lastSanitize = Date.now(); b = new Blob([r.buf]); } } catch (e) { console.warn('sanitize', e); }
+  return b;
+};
 // 存檔前把太大的圖片縮小（舞台最大也只顯示 480×360，再大也看不出差別），讓存檔和載入都快一點
 
 export async function shrink(blob) {
