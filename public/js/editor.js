@@ -65,6 +65,7 @@ export async function fixCenters(buf) {
 // Scratch 載入失敗時丟出來的常常不是 Error，要轉成看得懂的文字
 export const errText = e => { if (!e) return '不明原因'; if (e.message) return e.message; try { return JSON.stringify(e).slice(0, 500); } catch (x) { return String(e); } };
 // 修補常見的壞資料（數字變成 NaN、變數值不是數字或文字、積木資料缺漏……）
+const BLANK_SVG = '<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"></svg>', BLANK_ID = md5(new TextEncoder().encode(BLANK_SVG));
 async function repair(raw) {
   const JSZip = await loadZip(), zip = await JSZip.loadAsync(raw), pj = zip.file('project.json'); if (!pj) throw new Error('作品檔裡沒有 project.json');
   const j = JSON.parse(await pj.async('string')), num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : (isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
@@ -72,6 +73,8 @@ async function repair(raw) {
   j.meta = j.meta || {semver: '3.0.0', vm: '0.2.0', agent: ''}; j.meta.semver = j.meta.semver || '3.0.0';
   j.extensions = Array.isArray(j.extensions) ? j.extensions : []; j.monitors = Array.isArray(j.monitors) ? j.monitors.filter(m => m && typeof m === 'object') : [];
   j.targets = (j.targets || []).filter(t => t && typeof t === 'object');
+  if (!j.targets.some(t => t.isStage)) j.targets.unshift({isStage: true, name: 'Stage'});
+  j.targets.sort((x, y) => (y.isStage ? 1 : 0) - (x.isStage ? 1 : 0));
   j.targets.forEach((t, i) => {
     t.isStage = !!t.isStage; t.name = String(t.name == null ? (t.isStage ? 'Stage' : '角色' + i) : t.name);
     ['variables', 'lists', 'broadcasts', 'blocks', 'comments'].forEach(k => { if (!t[k] || typeof t[k] !== 'object' || Array.isArray(t[k])) t[k] = {}; });
@@ -81,7 +84,7 @@ async function repair(raw) {
     Object.entries(t.blocks).forEach(([k, b]) => { if (!b || typeof b !== 'object') delete t.blocks[k]; else if (!Array.isArray(b)) { b.inputs = b.inputs && typeof b.inputs === 'object' ? b.inputs : {}; b.fields = b.fields && typeof b.fields === 'object' ? b.fields : {}; b.topLevel = !!b.topLevel; } });
     t.costumes = (Array.isArray(t.costumes) ? t.costumes : []).filter(c => c && c.assetId && zip.file(c.md5ext || (c.assetId + '.' + c.dataFormat)));
     t.costumes.forEach(c => { c.name = String(c.name || '造型'); c.rotationCenterX = num(c.rotationCenterX); c.rotationCenterY = num(c.rotationCenterY); if (c.bitmapResolution !== undefined) c.bitmapResolution = num(c.bitmapResolution, 1) || 1; });
-    if (!t.costumes.length) throw new Error('角色「' + t.name + '」沒有任何造型');
+    if (!t.costumes.length) { t.costumes = [{name: '造型1', assetId: BLANK_ID, md5ext: BLANK_ID + '.svg', dataFormat: 'svg', rotationCenterX: t.isStage ? 240 : 0, rotationCenterY: t.isStage ? 180 : 0}]; zip.file(BLANK_ID + '.svg', BLANK_SVG); }
     t.sounds = (Array.isArray(t.sounds) ? t.sounds : []).filter(c => c && c.assetId && zip.file(c.md5ext || (c.assetId + '.' + c.dataFormat)));
     t.sounds.forEach(c => { c.name = String(c.name || '聲音'); c.rate = num(c.rate, 44100); c.sampleCount = num(c.sampleCount, 0); });
     t.currentCostume = Math.min(Math.max(0, num(t.currentCostume) | 0), t.costumes.length - 1);
