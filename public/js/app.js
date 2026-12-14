@@ -634,9 +634,19 @@ async function autosave(force, final = false, title = '') {
   try {
     B.savedEl.textContent = '存檔中…';
     const blob = await E.saveBlob();
-    if (blob.size > 3.1e6) { clog('toobig', {unit, size: blob.size}); throw new Error('作品太大了（' + (blob.size / 1e6).toFixed(1) + ' MB），請刪掉一些很大的圖片或音效再存'); }
     const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-    const j = await api('work', {method: 'POST', query: '&unit=' + unit, body: {sb3: b64, final, title, base: B.ctx.fromOwn ? 'own' : 'start'}});
+    const meta = {final, title, base: B.ctx.fromOwn ? 'own' : 'start'};
+    let j;
+    if (b64.length <= 3_000_000) j = await api('work', {method: 'POST', query: '&unit=' + unit, body: {sb3: b64, ...meta}});
+    else {
+      // 大作品分段傳（每段 3MB 以內）
+      const CH = 3_000_000, n = Math.ceil(b64.length / CH), up = Math.random().toString(36).slice(2, 12);
+      if (n > 12) throw new Error('作品超過 30MB 了，請刪掉一些很大的聲音或圖片');
+      for (let i = 0; i < n; i++) {
+        B.savedEl.textContent = `存檔中…${i + 1}/${n}`;
+        j = await api('work', {method: 'POST', query: '&unit=' + unit, body: {up, n, i, chunk: b64.slice(i * CH, (i + 1) * CH), done: i === n - 1, ...meta}});
+      }
+    }
     B.ctx.fromOwn = true;
     S.prog.works[unit] = j.work; B.dirty = false; B.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'});
     return j.work;
@@ -650,6 +660,13 @@ function bugVariant(l) {
   if (!keys.includes(v)) { v = keys[Math.random() * keys.length | 0]; localStorage.setItem(k, v); }
   return v;
 }
+// 分段下載作品（大作品會分成好幾段）
+async function fetchParts(url, opt) {
+  const r0 = await fetch(url + '&part=0', opt); if (!r0.ok) return {ok: false, status: r0.status};
+  const n = Number(r0.headers.get('x-parts')) || 1, parts = [await r0.blob()];
+  for (let i = 1; i < n; i++) { const r = await fetch(url + '&part=' + i, opt); if (!r.ok) return {ok: false, status: r.status}; parts.push(await r.blob()); }
+  return {ok: true, status: 200, blob: new Blob(parts)};
+}
 // 讀自己的作品：連線不穩時重試，真的讀不到就丟錯（絕對不能換成起始作品再存回去，會蓋掉學生的作品）
 async function ownWork(unit, v) {
   if (!S.prog.works[unit]) return null;
@@ -657,10 +674,10 @@ async function ownWork(unit, v) {
   for (let k = 0; k < 4; k++) {
     try {
       const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
-      const r = await fetch('/api/s?a=work&unit=' + unit + (v ? '&v=' + v : ''), {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store', signal: ac.signal});
+      const r = await fetchParts('/api/s?a=work&unit=' + unit + (v ? '&v=' + v : ''), {headers: {Authorization: 'Bearer ' + S.tok}, cache: 'no-store', signal: ac.signal});
       clearTimeout(tm);
       if (r.status === 404) return null;
-      if (r.ok) { const b = await r.blob(); if (b.size > 100) return b; }
+      if (r.ok) { const b = r.blob; if (b.size > 100) return b; }
       last = new Error('伺服器回應 ' + r.status);
     } catch (e) { last = e; }
     await new Promise(r => setTimeout(r, 1200 * (k + 1)));
@@ -724,13 +741,13 @@ function stepsBox(ctx, steps) {
   const box = h('div', {class: 'steps'});
   function draw() {
     box.innerHTML = '';
-    // 同一步卡太久（2 分半），自動告訴他積木在哪個分類（不扣星星）
+    // 同一步卡太久（1 分鐘），自動告訴他積木在哪個分類（不扣星星）
     clearTimeout(stuckT);
     const bl0 = steps[cur] ? stepBlocks(steps[cur]) : [];
     if (bl0.length) stuckT = setTimeout(() => {
       const curEl = box.querySelector('.step.cur .tx'); if (!box.isConnected || !curEl || curEl.querySelector('.where')) return;
       curEl.append(whereBox(bl0)); face(ctx).mood('think'); clog('stuck', {step: cur});
-    }, 150000);
+    }, 60000);
     steps.forEach((s, i) => {
       const hintEl = h('span');
       const el = h('div', {class: 'step' + (i === cur ? ' cur' : i < cur ? ' past' : '')}, h('span', {class: 'i'}, i < cur ? '✓' : i + 1),

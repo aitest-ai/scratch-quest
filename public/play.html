@@ -12,18 +12,19 @@
   var U = {u1: '練習場', u2: '接水果', u3: '躲隕石', u4: '我的遊戲'};
   try {
     var buf;
+    // 大作品分段下載
+    async function getAll(u, opt) { var r = await fetch(u + '&part=0', opt); if (!r.ok) { var e = {}; try { e = await r.json(); } catch (x) { } throw new Error(e.error || '讀取失敗'); } var n = Number(r.headers.get('x-parts')) || 1, ps = [await r.arrayBuffer()]; for (var i = 1; i < n; i++) ps.push(await (await fetch(u + '&part=' + i, opt)).arrayBuffer()); return await new Blob(ps).arrayBuffer(); }
     if (P.get('id')) {
       var r = await fetch('/api/share?id=' + encodeURIComponent(P.get('id'))), w = await r.json();
       if (!r.ok) throw new Error(w.error || '讀取失敗');
       title = w.name + ' 的' + (w.title || U[w.unit] || '遊戲');
       document.getElementById('m').textContent = w.cls + '・' + new Date(w.at).toLocaleString('zh-TW');
-      url = '/api/share?f=1&id=' + encodeURIComponent(P.get('id')); buf = await (await fetch(url)).arrayBuffer();
+      url = '/api/share?f=1&id=' + encodeURIComponent(P.get('id')); buf = await getAll(url);
     } else {
       var tok = localStorage.getItem('sq-ttok'); if (!tok) throw new Error('請先登入老師後台');
       title = (P.get('n') || '') + ' 的' + (U[P.get('unit')] || '作品');
       document.getElementById('m').textContent = P.get('cls') + ' ' + P.get('seat') + ' 號';
-      var r2 = await fetch('/api/t?a=file&cls=' + encodeURIComponent(P.get('cls')) + '&seat=' + P.get('seat') + '&unit=' + P.get('unit') + (P.get('v') ? '&v=' + P.get('v') : ''), {headers: {Authorization: 'Bearer ' + tok}});
-      if (!r2.ok) throw new Error((await r2.json()).error || '讀取失敗'); buf = await r2.arrayBuffer();
+      buf = await getAll('/api/t?a=file&cls=' + encodeURIComponent(P.get('cls')) + '&seat=' + P.get('seat') + '&unit=' + P.get('unit') + (P.get('v') ? '&v=' + P.get('v') : ''), {headers: {Authorization: 'Bearer ' + tok}});
     }
     document.getElementById('t').textContent = title; document.title = title;
     var cb = document.getElementById('code'), Q = new URLSearchParams(location.search); cb.hidden = false; if (SHOW) { cb.textContent = '只看遊戲'; Q.delete('code'); } else Q.set('code', '1'); cb.href = '?' + Q.toString();

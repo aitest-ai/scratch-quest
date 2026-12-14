@@ -1,7 +1,7 @@
 // 學生端 API
 import {getJson, putJson, getBuf, putBuf, del} from './_lib/store.js';
 import {sign, who, roster, openUnits, DEFAULT_OPEN, shareId} from './_lib/auth.js';
-import {send, body, q} from './_lib/http.js';
+import {send, body, q, sendBuf} from './_lib/http.js';
 export const config = {api: {bodyParser: {sizeLimit: '4.5mb'}}};
 const UNITS = ['u1', 'u2', 'u3', 'u4'];
 const progPath = (cls, seat) => `prog/${cls}/${seat}.json`;
@@ -62,11 +62,26 @@ export default async function handler(req, res) {
       if (req.method === 'GET') {
         const v = Number(Q.v) || 0;
         const buf = await getBuf(v ? `work/${me.cls}/${me.seat}/hist/${unit}/${v}.sb3` : fp); if (!buf) return send(res, 404, {error: '還沒有作品'});
-        res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
+        return sendBuf(res, buf, Q);
       }
       const b = await body(req);
-      if (!b.sb3) return send(res, 400, {error: '沒有作品檔'});
-      const buf = Buffer.from(b.sb3, 'base64'); if (buf.length > 3_200_000) return send(res, 413, {error: '作品太大了（超過 3MB），試著刪掉一些很大的圖片或聲音'});
+      // 大作品分段上傳：每段先暫存，最後一段到了再合起來
+      let buf;
+      if (b.up) {
+        const up = String(b.up).replace(/[^0-9a-z]/g, '').slice(0, 24), n = Number(b.n) | 0, i = Number(b.i) | 0;
+        if (!up || n < 1 || n > 12 || i < 0 || i >= n || typeof b.chunk !== 'string') return send(res, 400, {error: '上傳資料不對'});
+        const tp = k => `tmp/${me.cls}/${me.seat}/${up}/${k}`;
+        await putBuf(tp(i), Buffer.from(b.chunk, 'utf8'));
+        if (!b.done) return send(res, 200, {ok: true, part: i});
+        const parts = await Promise.all(Array.from({length: n}, (_, k) => getBuf(tp(k))));
+        if (parts.some(x => !x)) return send(res, 409, {error: '有一段沒傳到，請再存一次'});
+        buf = Buffer.from(Buffer.concat(parts).toString('utf8'), 'base64');
+        await Promise.all(Array.from({length: n}, (_, k) => del(tp(k)).catch(() => {})));
+      } else {
+        if (!b.sb3) return send(res, 400, {error: '沒有作品檔'});
+        buf = Buffer.from(b.sb3, 'base64');
+      }
+      if (buf.length > 30_000_000) return send(res, 413, {error: '作品超過 30MB 了，請刪掉一些很大的聲音或圖片'});
       const prog = Object.assign(blank(), await getJson(P)), w = prog.works[unit] || {saves: 0};
       // 備份：蓋掉之前先把舊版留一份（每 3 分鐘最多一份；從起始作品存、或新檔明顯變小時一定留）
       if (w.at) {

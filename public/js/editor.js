@@ -1,3 +1,4 @@
+import {md5} from './vendor/md5.js';
 // 內嵌的真 Scratch 編輯器：載入、存檔、掃描積木、試跑。
 const ed = {vm: null, ready: null, host: null};
 export const editor = ed;
@@ -62,7 +63,37 @@ export async function fixCenters(buf) {
   return zip.generateAsync({type: 'arraybuffer'});
 }
 export async function loadFromBlob(blob) { ed.vm.stopAll(); let buf = await blob.arrayBuffer(); try { buf = await fixCenters(buf); } catch (e) { console.warn('fixCenters', e); } await ed.vm.loadProject(buf); const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id); }
-export const saveBlob = () => ed.vm.saveProjectSb3();
+export const saveBlob = async () => { const b = await ed.vm.saveProjectSb3(); try { return await shrink(b); } catch (e) { console.warn('shrink', e); return b; } };
+// 存檔前把太大的圖片縮小（舞台最大也只顯示 480×360，再大也看不出差別），讓存檔和載入都快一點
+
+export async function shrink(blob) {
+  if (blob.size < 1_500_000) return blob;
+  const JSZip = await loadZip(), zip = await JSZip.loadAsync(blob), pj = zip.file('project.json'); if (!pj) return blob;
+  const j = JSON.parse(await pj.async('string')), done = new Map(); let changed = 0;
+  for (const t of j.targets) for (const c of (t.costumes || [])) {
+    if (!['png', 'jpg', 'jpeg'].includes(c.dataFormat)) continue;
+    const key = c.md5ext || (c.assetId + '.' + c.dataFormat);
+    if (done.has(key)) { const d = done.get(key); if (d) Object.assign(c, {assetId: d.id, md5ext: d.id + '.' + d.fmt, dataFormat: d.fmt, rotationCenterX: c.rotationCenterX * d.s, rotationCenterY: c.rotationCenterY * d.s}); continue; }
+    const f = zip.file(key); if (!f) { done.set(key, null); continue; }
+    const raw = await f.async('blob'); if (raw.size < 200_000) { done.set(key, null); continue; }
+    const img = await createImageBitmap(raw), res = c.bitmapResolution || 1;
+    const s = Math.min(1, 480 * res / img.width, 360 * res / img.height);
+    const w = Math.max(1, Math.round(img.width * s)), hh = Math.max(1, Math.round(img.height * s));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = hh; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, w, hh);
+    const px = g.getImageData(0, 0, w, hh).data; let alpha = false; for (let k = 3; k < px.length; k += 16) if (px[k] < 250) { alpha = true; break; }
+    const fmt = alpha ? 'png' : 'jpg';
+    const out = await new Promise(r => cv.toBlob(r, alpha ? 'image/png' : 'image/jpeg', 0.85));
+    if (!out || out.size >= raw.size * 0.9) { done.set(key, null); continue; }
+    const id = md5(new Uint8Array(await out.arrayBuffer())); zip.file(id + '.' + fmt, out); done.set(key, {id, fmt, s}); changed++;
+    Object.assign(c, {assetId: id, md5ext: id + '.' + fmt, dataFormat: fmt, rotationCenterX: c.rotationCenterX * s, rotationCenterY: c.rotationCenterY * s});
+  }
+  if (!changed) return blob;
+  // 沒人用的舊圖拿掉
+  const used = new Set(); j.targets.forEach(t => (t.costumes || []).concat(t.sounds || []).forEach(c => used.add(c.md5ext || (c.assetId + '.' + c.dataFormat))));
+  Object.keys(zip.files).forEach(n => { if (n !== 'project.json' && !used.has(n)) zip.remove(n); });
+  zip.file('project.json', JSON.stringify(j));
+  return zip.generateAsync({type: 'blob', compression: 'DEFLATE', compressionOptions: {level: 6}});
+}
 // 記下範本的大小，第四單元用來判斷學生有沒有加新規則
 export function setBaseline(key) {
   const proj = JSON.parse(ed.vm.toJSON());

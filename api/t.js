@@ -1,7 +1,7 @@
 // 老師端 API：管理員發老師帳號，老師管理自己的班級
 import {getJson, getBuf, putJson, putBuf} from './_lib/store.js';
 import {sign, who, mkPw, checkPw, accounts, saveAccounts, adminRec, roster, saveRoster, openUnits, DEFAULT_OPEN, myClasses, OPEN} from './_lib/auth.js';
-import {send, body, q} from './_lib/http.js';
+import {send, body, q, sendBuf} from './_lib/http.js';
 export const config = {api: {bodyParser: {sizeLimit: '2mb'}}};
 const TID = /^[a-z0-9_]{2,20}$/;
 const UNITS = ['u1', 'u2', 'u3', 'u4'];
@@ -92,7 +92,7 @@ export default async function handler(req, res) {
       if (!can(c) || !(UNITS.includes(unit) || /^u[1-4]b\d$/.test(unit))) return send(res, 403, {error: '不能看這份作品'});
       const v = Number(Q.v) || 0;
       const buf = await getBuf(v ? `work/${c}/${seat}/hist/${unit}/${v}.sb3` : `work/${c}/${seat}/${unit}.sb3`); if (!buf) return send(res, 404, {error: '還沒有作品'});
-      res.statusCode = 200; res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); return res.end(buf);
+      return sendBuf(res, buf, Q);
     }
     // 還原學生作品到之前的某個備份（還原前會先把現在的版本也備份起來）
     if (a === 'restore' && req.method === 'POST') {
