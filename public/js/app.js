@@ -599,7 +599,7 @@ async function bench(ctx) {
   const dog = setTimeout(() => { clog('slow', {stage: tMount ? 'project' : 'editor', s: Math.round((performance.now() - t0) / 1000)}); if (load.isConnected && !load.querySelector('.loaderr')) load.append(h('div', {class: 'loaderr'}, h('div', {}, '等太久了嗎？網路可能比較慢。'), h('button', {class: 'btn small', onclick: () => location.reload()}, [ic('replay'), '重新載入']))); }, 30000);
   try { await E.mount(wrap); }
   catch (e) {
-    clog('mountfail', e.message); clearTimeout(dog); BENCH.unit = null;
+    clog('mountfail', e.message); clearTimeout(dog); if (BENCH) BENCH.unit = null;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, 'Scratch 編輯器沒有打開'), h('div', {}, e.message), h('div', {}, '作品都還在，請按「重新載入」再試一次。'),
       h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳'))));
     return;
@@ -610,7 +610,7 @@ async function bench(ctx) {
   catch (e) {
     clog('loadfail', {msg: e.message, s: Math.round((performance.now() - t0) / 1000)});
     // 載入失敗：停止存檔，避免把錯的內容存回去
-    BENCH.unit = null;
+    if (BENCH) BENCH.unit = null;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, '作品沒有載入成功'), h('div', {}, e.message), h('div', {}, '你的作品還在伺服器上，沒有被改到。請按下面的按鈕重新載入。'),
       h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳')),
       e.canFresh ? h('div', {class: 'k'}, '重新載入好幾次都不行的話，可以請老師確認後按：', h('br'), h('button', {class: 'btn ghost small', onclick: () => { if (!confirm('要從老師準備的起始作品重新開始嗎？\n舊的作品會留在備份裡，老師可以幫你找回來。')) return; sessionStorage.setItem('sq-fresh-' + ctx.u.id, '1'); location.reload(); }}, '從起始作品重新開始')) : null));
@@ -709,7 +709,7 @@ async function loadProject(ctx) {
   if (sessionStorage.getItem(freshKey)) { sessionStorage.removeItem(freshKey); ctx.fromOwn = false; BENCH.dirty = true; return E.loadFromUrl(`/projects/${startFile(ctx)}.sb3`); }
   let mine = null, firstErr = null;
   try { mine = await ownWork(u.id); } catch (e) { firstErr = e; }
-  if (mine) { try { ctx.fromOwn = true; return await E.loadFromBlob(mine); } catch (e) { firstErr = new Error('作品檔案打不開（' + e.message + '）'); } }
+  if (mine) { try { ctx.fromOwn = true; await E.loadFromBlob(mine); if (E.editor.lastRepair) { clog('repaired', {err: E.editor.lastRepair, size: mine.size}); BENCH && (BENCH.dirty = true); } return; } catch (e) { clog('openfail', {err: E.errText(e), size: mine.size}); firstErr = new Error('作品檔案打不開（' + E.errText(e) + '）'); } }
   if (firstErr) {
     // 原本的檔案讀不到或打不開：自動找最近的備份
     const hist = ((S.prog.works[u.id] || {}).hist || []).slice().reverse();

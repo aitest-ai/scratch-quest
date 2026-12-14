@@ -1,6 +1,6 @@
 import {md5} from './vendor/md5.js';
 // 內嵌的真 Scratch 編輯器：載入、存檔、掃描積木、試跑。
-const ed = {vm: null, ready: null, host: null};
+const ed = {vm: null, ready: null, host: null, lastRepair: ''};
 export const editor = ed;
 
 // 起始作品裡的造型名稱；學生新增或畫過的造型，用來判斷「有沒有換上自己的美術」
@@ -62,7 +62,50 @@ export async function fixCenters(buf) {
   zip.file('project.json', JSON.stringify(j));
   return zip.generateAsync({type: 'arraybuffer'});
 }
-export async function loadFromBlob(blob) { ed.vm.stopAll(); let buf = await blob.arrayBuffer(); try { buf = await fixCenters(buf); } catch (e) { console.warn('fixCenters', e); } await ed.vm.loadProject(buf); const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id); }
+// Scratch 載入失敗時丟出來的常常不是 Error，要轉成看得懂的文字
+export const errText = e => { if (!e) return '不明原因'; if (e.message) return e.message; try { return JSON.stringify(e).slice(0, 500); } catch (x) { return String(e); } };
+// 修補常見的壞資料（數字變成 NaN、變數值不是數字或文字、積木資料缺漏……）
+async function repair(raw) {
+  const JSZip = await loadZip(), zip = await JSZip.loadAsync(raw), pj = zip.file('project.json'); if (!pj) throw new Error('作品檔裡沒有 project.json');
+  const j = JSON.parse(await pj.async('string')), num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : (isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
+  const okVal = v => (typeof v === 'number' && isFinite(v)) || typeof v === 'string' || typeof v === 'boolean' ? v : (v == null ? 0 : String(v));
+  j.meta = j.meta || {semver: '3.0.0', vm: '0.2.0', agent: ''}; j.meta.semver = j.meta.semver || '3.0.0';
+  j.extensions = Array.isArray(j.extensions) ? j.extensions : []; j.monitors = Array.isArray(j.monitors) ? j.monitors.filter(m => m && typeof m === 'object') : [];
+  j.targets = (j.targets || []).filter(t => t && typeof t === 'object');
+  j.targets.forEach((t, i) => {
+    t.isStage = !!t.isStage; t.name = String(t.name == null ? (t.isStage ? 'Stage' : '角色' + i) : t.name);
+    ['variables', 'lists', 'broadcasts', 'blocks', 'comments'].forEach(k => { if (!t[k] || typeof t[k] !== 'object' || Array.isArray(t[k])) t[k] = {}; });
+    Object.entries(t.variables).forEach(([k, v]) => { if (!Array.isArray(v)) { delete t.variables[k]; return; } v[0] = String(v[0]); v[1] = okVal(v[1]); });
+    Object.entries(t.lists).forEach(([k, v]) => { if (!Array.isArray(v)) { delete t.lists[k]; return; } v[0] = String(v[0]); v[1] = Array.isArray(v[1]) ? v[1].map(okVal) : []; });
+    Object.entries(t.broadcasts).forEach(([k, v]) => { t.broadcasts[k] = String(v); });
+    Object.entries(t.blocks).forEach(([k, b]) => { if (!b || typeof b !== 'object') delete t.blocks[k]; else if (!Array.isArray(b)) { b.inputs = b.inputs && typeof b.inputs === 'object' ? b.inputs : {}; b.fields = b.fields && typeof b.fields === 'object' ? b.fields : {}; b.topLevel = !!b.topLevel; } });
+    t.costumes = (Array.isArray(t.costumes) ? t.costumes : []).filter(c => c && c.assetId && zip.file(c.md5ext || (c.assetId + '.' + c.dataFormat)));
+    t.costumes.forEach(c => { c.name = String(c.name || '造型'); c.rotationCenterX = num(c.rotationCenterX); c.rotationCenterY = num(c.rotationCenterY); if (c.bitmapResolution !== undefined) c.bitmapResolution = num(c.bitmapResolution, 1) || 1; });
+    if (!t.costumes.length) throw new Error('角色「' + t.name + '」沒有任何造型');
+    t.sounds = (Array.isArray(t.sounds) ? t.sounds : []).filter(c => c && c.assetId && zip.file(c.md5ext || (c.assetId + '.' + c.dataFormat)));
+    t.sounds.forEach(c => { c.name = String(c.name || '聲音'); c.rate = num(c.rate, 44100); c.sampleCount = num(c.sampleCount, 0); });
+    t.currentCostume = Math.min(Math.max(0, num(t.currentCostume) | 0), t.costumes.length - 1);
+    t.volume = num(t.volume, 100); t.layerOrder = num(t.layerOrder, i);
+    if (!t.isStage) { t.x = num(t.x); t.y = num(t.y); t.size = num(t.size, 100); t.direction = num(t.direction, 90); t.visible = t.visible !== false; t.draggable = !!t.draggable; if (!['all around', 'left-right', "don't rotate"].includes(t.rotationStyle)) t.rotationStyle = 'all around'; }
+    else { t.tempo = num(t.tempo, 60); t.videoTransparency = num(t.videoTransparency, 50); if (!['on', 'off', 'on-flipped'].includes(t.videoState)) t.videoState = 'off'; }
+  });
+  zip.file('project.json', JSON.stringify(j));
+  return zip.generateAsync({type: 'arraybuffer'});
+}
+export async function loadFromBlob(blob) {
+  ed.vm.stopAll();
+  const raw = await blob.arrayBuffer(), head = new Uint8Array(raw.slice(0, 2));
+  if (!(head[0] === 0x50 && head[1] === 0x4b)) throw new Error('下載到的不是作品檔（' + new TextDecoder().decode(new Uint8Array(raw.slice(0, 60))).replace(/\s+/g, ' ') + '）');
+  let fixed = raw; try { fixed = await fixCenters(raw); } catch (e) { console.warn('fixCenters', e); }
+  const tries = [() => fixed, () => raw, () => repair(raw)];
+  let first = null;
+  for (const t of tries) {
+    try { await ed.vm.loadProject(await t()); first = first ? first + '（已自動修復）' : ''; break; }
+    catch (e) { if (first === null) first = errText(e); else if (t === tries[2]) throw new Error(first); }
+  }
+  ed.lastRepair = first || '';
+  const sp = ed.vm.runtime.targets.find(t => !t.isStage && t.isOriginal); if (sp) ed.vm.setEditingTarget(sp.id);
+}
 export const saveBlob = async () => { const b = await ed.vm.saveProjectSb3(); try { return await shrink(b); } catch (e) { console.warn('shrink', e); return b; } };
 // 存檔前把太大的圖片縮小（舞台最大也只顯示 480×360，再大也看不出差別），讓存檔和載入都快一點
 
