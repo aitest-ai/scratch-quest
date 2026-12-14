@@ -272,9 +272,69 @@ const TYPE_LABEL = {demo: '試玩拆解', rules: '規則卡', myrules: '規則�
 // 上方的六步驟進度條
 function sixStrip(step) { return h('span', {class: 'six'}, SIX.map((t, i) => h('i', {class: i < step ? 'past' : i === step ? 'cur' : ''}, i + 1, h('b', {}, t)))); }
 // 規則卡上的積木名稱，依分類上色
-function blockChip(t) {
-  const c = /^（/.test(t) ? 'note' : /^當/.test(t) ? 'ev' : /^(重複|如果|等待|停止)/.test(t) ? 'ctl' : /^變數/.test(t) ? 'var' : /^(定位|x |y |滑行|移動|面朝)/.test(t) ? 'mo' : /^(說出|造型|背景|尺寸|下一個背景)/.test(t) ? 'lk' : /^(碰到)/.test(t) ? 'se' : /^廣播/.test(t) ? 'ev' : /^播放/.test(t) ? 'snd' : 'mo';
-  return h('span', {class: 'blk ' + c}, t);
+// 積木分類：顏色和 Scratch 左邊的分類名稱
+const CATS = {mo: ['動作', '藍色'], lk: ['外觀', '紫色'], snd: ['音效', '粉紫色'], ev: ['事件', '黃色'], ctl: ['控制', '橘黃色'], se: ['偵測', '淺藍色'], op: ['運算', '綠色'], var: ['變數', '橘色']};
+function blockCat(t) {
+  return /^（/.test(t) ? 'note' : /^當/.test(t) ? 'ev' : /^廣播/.test(t) ? 'ev' : /^(重複|如果|等待|停止|建立分身|分身)/.test(t) ? 'ctl' : /^(變數|建立一個變數)/.test(t) ? 'var'
+    : /^(隨機取數|字串組合|.*除以|.*[<>=]\s*.*〉?$)/.test(t) ? 'op' : /^(碰到|計時器|詢問|答案|.*鍵被按下|滑鼠|鼠標)/.test(t) ? 'se'
+    : /^(說出|想著|造型|背景|尺寸|下一個|隱藏|顯示|圖像效果|移到)/.test(t) ? 'lk' : /^(播放|音量|停播)/.test(t) ? 'snd' : 'mo';
+}
+// 積木圖：直接複製 Scratch 編輯器裡真正的積木（和學生看到的一模一樣），找不到才用文字積木
+const REAL = [
+  [/^當.*綠旗/, /^當被點擊$/], [/^當角色被點擊/, /^當角色被點擊$/], [/^當收到訊息/, /^當收到訊息/], [/^當背景換成/, /^當背景換成/], [/^當分身產生/, /^當分身產生$/], [/^當.*鍵被按下/, /^當.*鍵被按下$/],
+  [/^廣播.*並等待/, /廣播訊息並等待$/], [/^廣播/, /廣播訊息$/],
+  [/^重複無限次/, /^重複無限次$/], [/^重複直到/, /^重複直到$/], [/^重複/, /重複次$/], [/^如果.*否則/, /^如果那麼否則$/], [/^如果/, /^如果那麼$/],
+  [/^等待直到/, /^等待直到$/], [/^等待/, /等待秒$/], [/^停止/, /^停止/], [/^建立.*分身/, /的分身$/], [/^分身刪除/, /^分身刪除$/],
+  [/^變數.*設為/, /^\d*變數.*設為$/], [/^變數.*改變/, /^\d*變數.*改變$/],
+  [/^定位到\s*隨機/, /定位到位置$/], [/^定位到/, /定位到x:y:$/], [/^滑行.*x/, /滑行秒到x:y:$/], [/^滑行/, /滑行秒到位置$/], [/^移動/, /移動點$/], [/^面朝/, /面朝度$/],
+  [/^x\s*改變/, /^[-\d]*x改變$/], [/^x\s*設為/, /^[-\d]*x設為$/], [/^y\s*改變/, /^[-\d]*y改變$/], [/^y\s*設為/, /^[-\d]*y設為$/], [/^y\s*座標/, /^y座標$/], [/^x\s*座標/, /^x座標$/],
+  [/^說出.*持續/, /說出持續秒$/], [/^說出/, /說出$/], [/^(下一個造型|造型換成\s*下一個)/, /^造型換成下一個$/], [/^造型換成/, /[^一個]造型換成$/],
+  [/^(下一個背景|背景換成\s*下一個)/, /^背景換成下一個$/], [/^背景換成/, /[^一個]背景換成$/], [/^尺寸設為/, /尺寸設為%$/], [/^隱藏$/, /^隱藏$/], [/^顯示$/, /^顯示$/],
+  [/^圖像效果清除/, /^圖像效果清除$/], [/^圖像效果.*改變/, /圖像效果顏色改變$/], [/^圖像效果.*設為/, /圖像效果顏色設為$/],
+  [/^播放音效.*直到/, /^播放音效直到結束$/], [/^播放音效/, /^播放音效$/], [/^音量設為/, /音量設為%$/],
+  [/^碰到顏色/, /^碰到顏色？$/], [/^碰到/, /碰到？$/], [/鍵被按下？/, /^空白鍵被按下？$/], [/^計時器重置/, /^計時器重置$/], [/^計時器$/, /^計時器$/],
+  [/^詢問/, /詢問並等待$/], [/^答案$/, /^詢問的答案$/], [/^隨機取數/, /隨機取數到$/], [/^字串組合/, /字串組合$/], [/除以.*餘數/, /^除以的餘數$/],
+  [/^〈?[^〉]*\s>\s[^〉]*〉?$/, /^\d*>$/], [/^〈?[^〉]*\s<\s[^〉]*〉?$/, /^\d*<$/], [/^〈?[^〉]*\s=\s[^〉]*〉?$/, /^\d*=$/]
+];
+function realBlock(t) {
+  const host = document.getElementById('scratchHost'); if (!host || !host.offsetParent) return null;
+  const m = REAL.find(r => r[0].test(String(t).trim())); if (!m) return null;
+  const g = [...host.querySelectorAll('.blocklyFlyout .blocklyBlockCanvas > g')].find(x => m[1].test(x.textContent.replace(/\s+/g, '')));
+  if (!g) return null;
+  let bb; try { bb = g.getBBox(); } catch (e) { return null; } if (!bb || !bb.width) return null;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), c = g.cloneNode(true);
+  c.removeAttribute('transform');
+  // 文字顏色和字型是靠編輯器的樣式表，複製出來要直接寫在積木上
+  const ot = g.querySelectorAll('*'), ct = c.querySelectorAll('*');
+  ot.forEach((o, i) => { const cs = getComputedStyle(o), d = ct[i]; if (!d) return;
+    let st = `fill:${cs.fill};stroke:${cs.stroke};stroke-width:${cs.strokeWidth};fill-opacity:${cs.fillOpacity};opacity:${cs.opacity};display:${cs.display === 'none' ? 'none' : 'inline'};visibility:${cs.visibility}`;
+    if (o.tagName === 'text' || o.tagName === 'tspan') st += `;font-family:${cs.fontFamily};font-size:${cs.fontSize};font-weight:${cs.fontWeight}`;
+    d.setAttribute('style', st); }); svg.setAttribute('viewBox', `${bb.x - 2} ${bb.y - 2} ${bb.width + 4} ${bb.height + 4}`);
+  svg.setAttribute('width', Math.round((bb.width + 4) * 0.8)); svg.setAttribute('height', Math.round((bb.height + 4) * 0.8));
+  svg.setAttribute('class', 'realblk'); svg.append(c);
+  return h('span', {class: 'realwrap', title: t}, svg);
+}
+function blockChip(t) { return h('span', {class: 'blk ' + blockCat(t)}, t); }
+const hintBlock = t => realBlock(t) || blockChip(t);
+// 編輯器打開後，把畫面上的文字積木換成真正的 Scratch 積木
+function upgradeChips(root) { root.querySelectorAll('.blk').forEach(el => { if (el.closest('.realwrap')) return; const r = realBlock(el.textContent); if (r) el.replaceWith(r); }); }
+// 幫學生打開 Scratch 左邊的分類，並閃一下
+function openCat(name) {
+  const it = [...document.querySelectorAll('#scratchHost .scratchCategoryMenuItem, #scratchHost .blocklyToolboxCategory')].find(e => e.textContent.trim() === name);
+  if (!it) return toast('左邊的積木分類找「' + name + '」');
+  // Scratch 的分類要用「按下、放開」才會切換
+  const r = it.getBoundingClientRect(), o = {bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2};
+  const tg = document.elementFromPoint(o.clientX, o.clientY) || it;
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(k => tg.dispatchEvent(new (k.startsWith('pointer') ? PointerEvent : MouseEvent)(k, o)));
+  it.classList.add('sqflash'); setTimeout(() => it.classList.remove('sqflash'), 4000);
+}
+// 「積木在哪裡」提示：每塊積木在哪個分類，按一下直接打開
+function whereBox(bl) {
+  const seen = new Set();
+  return h('div', {class: 'where'}, h('b', {}, '找不到積木嗎？它們在這裡：'),
+    bl.map(t => { const c = blockCat(t); if (c === 'note' || !CATS[c]) return null;
+      return h('div', {class: 'wrow'}, hintBlock(t), h('span', {}, ` 在「${CATS[c][0]}」分類（${CATS[c][1]}）`),
+        seen.has(c) ? null : (seen.add(c), h('button', {class: 'btn ghost small', onclick: () => openCat(CATS[c][0])}, '幫我打開'))); }));
 }
 function ruleCardsOf(u) { const r = u.levels.find(x => x.type === 'rules'); return r ? r.rules : []; }
 function ruleCardView(r, i) { return h('div', {class: 'rcard'}, h('b', {}, `規則卡 ${i + 1}`), h('p', {}, r.say), h('div', {class: 'blks'}, r.blocks.map(blockChip))); }
@@ -656,14 +716,21 @@ async function resetToStart(ctx) {
 }
 
 // 第二層提示：從步驟文字裡抓出「積木名稱」，排成積木
-const BLK_RE = /^(當|重複|如果|等待|停止|變數|定位|x |y |說出|造型換成|背景換成|下一個背景|尺寸|碰到|廣播|播放|隨機取數|滑行|隱藏|顯示|計時器|詢問|圖像效果|音量)/;
+const BLK_RE = /^(當|重複|如果|等待|停止|變數|定位|x |y |說出|造型換成|背景換成|下一個背景|尺寸|碰到|廣播|播放|隨機取數|滑行|隱藏|顯示|計時器|詢問|圖像效果|音量)|^[^「」]{1,8}\s[<>=]\s[^「」]{1,8}$/;
 function stepBlocks(s) { if (s.blocks) return s.blocks; return [...s.t.matchAll(/「([^「」]+)」/g)].map(m => m[1]).filter(t => BLK_RE.test(t)); }
 // 引導步驟：一次專心做一步
 function stepsBox(ctx, steps) {
-  let cur = 0;
+  let cur = 0, stuckT = null;
   const box = h('div', {class: 'steps'});
   function draw() {
     box.innerHTML = '';
+    // 同一步卡太久（2 分半），自動告訴他積木在哪個分類（不扣星星）
+    clearTimeout(stuckT);
+    const bl0 = steps[cur] ? stepBlocks(steps[cur]) : [];
+    if (bl0.length) stuckT = setTimeout(() => {
+      const curEl = box.querySelector('.step.cur .tx'); if (!box.isConnected || !curEl || curEl.querySelector('.where')) return;
+      curEl.append(whereBox(bl0)); face(ctx).mood('think'); clog('stuck', {step: cur});
+    }, 150000);
     steps.forEach((s, i) => {
       const hintEl = h('span');
       const el = h('div', {class: 'step' + (i === cur ? ' cur' : i < cur ? ' past' : '')}, h('span', {class: 'i'}, i < cur ? '✓' : i + 1),
@@ -672,7 +739,7 @@ function stepsBox(ctx, steps) {
             s.hint ? h('button', {class: 'btn ghost small', onclick: ev => { const k = ctx.l.id + ':' + i; face(ctx).mood('think'); if (!ctx.hinted.has(k)) { ctx.hinted.add(k); ctx.hints++; }
               const bl = stepBlocks(s); const hb = h('span', {class: 'h'}, ic('hint'), s.hint);
               hintEl.replaceWith(hb); ev.currentTarget.remove();
-              if (bl.length) hb.after(h('button', {class: 'btn ghost small seeblk', onclick: e2 => { const k2 = k + ':b'; if (!ctx.hinted.has(k2)) { ctx.hinted.add(k2); ctx.hints++; } e2.currentTarget.replaceWith(h('span', {class: 'blkstack'}, bl.map(blockChip))); }}, [ic('puzzle'), '還是不會？看積木']));
+              if (bl.length) hb.after(h('button', {class: 'btn ghost small seeblk', onclick: e2 => { const k2 = k + ':b'; if (!ctx.hinted.has(k2)) { ctx.hinted.add(k2); ctx.hints++; } const tx = e2.currentTarget.closest('.tx'); e2.currentTarget.remove(); if (!tx.querySelector('.where')) tx.append(whereBox(bl)); }}, [ic('puzzle'), '還是不會？看積木']));
             }}, [ic('hint'), '提示']) : null,
             i < steps.length - 1 ? h('button', {class: 'btn small', onclick: () => { cur++; draw(); }}, '做好了，下一步') : null) : null));
       el.onclick = e => { if (e.target.closest('button')) return; if (i !== cur) { cur = i; draw(); } };

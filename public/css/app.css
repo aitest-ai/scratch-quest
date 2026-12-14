@@ -401,3 +401,11 @@ th.bonus{background:#fff4d6}
 .nowbox{margin-top:8px;font-size:14px;background:#f7f3ea;border-radius:10px;padding:6px 10px}.nowbox summary{cursor:pointer;font-weight:700}.nowbox .tag{margin:2px}
 .loaderr{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;margin-top:14px;background:#fff;padding:14px 18px;border-radius:14px;max-width:420px}
 td .mini{margin-left:4px;font-size:12px;text-decoration:none;background:#e3f2ff;border-radius:6px;padding:0 5px}
+.where{margin:8px 0 4px;padding:8px 10px;background:#f3f0ff;border-radius:12px;display:flex;flex-direction:column;gap:5px;font-size:14px}
+.where .wrow{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.where .blk{font-size:14px}
+.sqflash{animation:sqflash .6s ease-in-out 6;border-radius:8px}
+@keyframes sqflash{50%{background:#ffe066;box-shadow:0 0 0 4px #ffe066}}
+.realwrap{display:inline-block;vertical-align:middle;line-height:0;margin:2px 3px}
+.realblk{overflow:visible;display:block}
+.blkstack .realwrap,.where .realwrap{margin:1px 0}
