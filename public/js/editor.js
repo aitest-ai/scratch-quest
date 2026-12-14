@@ -12,11 +12,13 @@ function rememberStarter() {
 }
 
 function loadScript(src) {
-  return new Promise((res, rej) => {
+  // 網路不穩時重試 3 次（每次換一個網址參數，避免拿到壞掉的快取）
+  const once = k => new Promise((res, rej) => {
     if (window.GUI) return res();
-    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('編輯器載入失敗，請重新整理網頁'));
+    const s = document.createElement('script'); s.src = src + (k ? '?r=' + k : ''); s.onload = res; s.onerror = () => { s.remove(); rej(new Error('編輯器下載失敗')); };
     document.head.append(s);
   });
+  return (async () => { let e; for (let k = 0; k < 3; k++) { try { return await once(k); } catch (x) { e = x; await new Promise(r => setTimeout(r, 1500 * (k + 1))); } } throw new Error('Scratch 編輯器下載失敗（網路不穩），請重新整理網頁'); })();
 }
 export function preload() { loadScript('/editor/scratch-gui-standalone.js').catch(() => { }); }
 
@@ -32,12 +34,14 @@ export function mount(slot) {
     root.render({menuBarHidden: true, canSave: false, canEditTitle: false, backpackVisible: false, onVmInit: vm => { ed.vm = vm; window.__vm = vm; }});
     state.store.dispatch(GUI.setProjectId(String(GUI.defaultProjectId)));
     const t = setInterval(() => { if (ed.vm && ed.vm.editingTarget) { clearInterval(t); setTimeout(resolve, 300); } }, 200);
-  }));
+  })).catch(e => { ed.ready = null; throw e; });
   return ed.ready;
 }
 
 export async function loadFromUrl(url) {
-  const buf = await (await fetch(url, {cache: 'no-store'})).arrayBuffer();
+  let buf = null;
+  for (let k = 0; k < 3 && !buf; k++) { try { const r = await fetch(url, {cache: 'no-store'}); if (r.ok) buf = await r.arrayBuffer(); } catch (e) { } if (!buf) await new Promise(r => setTimeout(r, 1500)); }
+  if (!buf) throw new Error('起始作品下載失敗（網路不穩）');
   ed.vm.stopAll();
   await ed.vm.loadProject(buf);
   if (url.startsWith('/projects/')) rememberStarter();

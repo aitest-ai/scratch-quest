@@ -12,6 +12,11 @@ const tries = {};
 export default async function handler(req, res) {
   const Q = q(req), a = Q.a;
   try {
+    // 學生端的問題回報（寫進伺服器紀錄，方便查載入問題）
+    if (a === 'clog') {
+      let t = ''; try { t = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || await body(req)); } catch (e) { }
+      console.warn('[clog] ' + String(t).slice(0, 1500)); return send(res, 200, {ok: true});
+    }
     if (a === 'roster') {
       const r = await roster(), by = {};
       r.entries.forEach(e => { (by[e.cls] = by[e.cls] || []).push({seat: e.seat, name: e.name}); });

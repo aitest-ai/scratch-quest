@@ -56,7 +56,7 @@ async function api(a, {method = 'GET', body, query = ''} = {}) {
     } catch (e) { err = e; r = null; }
     await new Promise(ok => setTimeout(ok, 1000 * (k + 1)));
   }
-  if (!r) throw new Error('網路好像斷了，請再試一次');
+  if (!r) { clog('apifail', {a, err: err && err.message}); throw new Error('網路好像斷了，請再試一次'); }
   if (r.status === 401 && a !== 'login') { logout(); throw new Error('請重新登入'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || '連線失敗，請再試一次');
@@ -509,6 +509,16 @@ RUN.plan = (ctx, box) => {
 };
 
 /* ================= 工作台：左引導＋右 Scratch ================= */
+// 問題回報：載入失敗、等太久、網頁錯誤，送到伺服器紀錄
+function clog(kind, data) {
+  try {
+    const me = S && S.me ? {cls: S.me.cls, seat: S.me.seat} : {};
+    const lv = BENCH && BENCH.ctx ? BENCH.ctx.l.id : '';
+    navigator.sendBeacon('/api/s?a=clog', new Blob([JSON.stringify({kind, ...me, lv, data, ua: navigator.userAgent.slice(0, 120), mem: navigator.deviceMemory || '', net: (navigator.connection || {}).effectiveType || '', t: Date.now()})], {type: 'text/plain'}));
+  } catch (e) { }
+}
+addEventListener('error', e => clog('jserr', String(e.message || '').slice(0, 300) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+addEventListener('unhandledrejection', e => clog('reject', String(e.reason && (e.reason.message || e.reason)).slice(0, 300)));
 let BENCH = null;
 async function bench(ctx) {
   const {u, l} = ctx;
@@ -521,15 +531,24 @@ async function bench(ctx) {
     h('div', {class: 'benchin'}, side, wrap)));
   // 加分挑戰每一題各存一份（第一次進來時從主線作品複製）
   const unit = l.type === 'debug' ? null : l.bonus ? l.id : u.id;
-  BENCH = {ctx, unit, dirty: false, savedEl, timer: null};
+  BENCH = {ctx, unit, dirty: false, savedEl, timer: null, ready: false};
+  const t0 = performance.now(); let tMount = 0;
   side.append(say(l.who, l.ask, {size: 'sm', ctx}));
   const body = h('div'); side.append(body);
   const host = document.getElementById('scratchHost'); if (host) host.style.display = '';
-  const dog = setTimeout(() => { if (load.isConnected && !load.querySelector('.loaderr')) load.append(h('div', {class: 'loaderr'}, h('div', {}, '等太久了嗎？網路可能比較慢。'), h('button', {class: 'btn small', onclick: () => location.reload()}, [ic('replay'), '重新載入']))); }, 30000);
-  await E.mount(wrap);
+  const dog = setTimeout(() => { clog('slow', {stage: tMount ? 'project' : 'editor', s: Math.round((performance.now() - t0) / 1000)}); if (load.isConnected && !load.querySelector('.loaderr')) load.append(h('div', {class: 'loaderr'}, h('div', {}, '等太久了嗎？網路可能比較慢。'), h('button', {class: 'btn small', onclick: () => location.reload()}, [ic('replay'), '重新載入']))); }, 30000);
+  try { await E.mount(wrap); }
+  catch (e) {
+    clog('mountfail', e.message); clearTimeout(dog); BENCH.unit = null;
+    load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, 'Scratch 編輯器沒有打開'), h('div', {}, e.message), h('div', {}, '作品都還在，請按「重新載入」再試一次。'),
+      h('div', {class: 'actions', style: 'justify-content:center'}, h('button', {class: 'btn', onclick: () => location.reload()}, [ic('replay'), '重新載入']), h('button', {class: 'btn ghost', onclick: () => { stopBench(); showMap(); }}, '回大廳'))));
+    return;
+  }
+  tMount = performance.now();
   document.getElementById('scratchHost').style.display = '';
   try { await loadProject(ctx); }
   catch (e) {
+    clog('loadfail', {msg: e.message, s: Math.round((performance.now() - t0) / 1000)});
     // 載入失敗：停止存檔，避免把錯的內容存回去
     BENCH.unit = null;
     load.innerHTML = ''; load.append(h('div', {class: 'loaderr'}, h('b', {}, '作品沒有載入成功'), h('div', {}, e.message), h('div', {}, '你的作品還在伺服器上，沒有被改到。請按下面的按鈕重新載入。'),
@@ -537,7 +556,8 @@ async function bench(ctx) {
       e.canFresh ? h('div', {class: 'k'}, '重新載入好幾次都不行的話，可以請老師確認後按：', h('br'), h('button', {class: 'btn ghost small', onclick: () => { if (!confirm('要從老師準備的起始作品重新開始嗎？\n舊的作品會留在備份裡，老師可以幫你找回來。')) return; sessionStorage.setItem('sq-fresh-' + ctx.u.id, '1'); location.reload(); }}, '從起始作品重新開始')) : null));
     return;
   }
-  load.remove(); clearTimeout(dog);
+  load.remove(); clearTimeout(dog); BENCH.ready = true;
+  const tot = (performance.now() - t0) / 1000; if (tot > 15) clog('slowok', {mount: Math.round((tMount - t0) / 1000), total: Math.round(tot)});
   if (!E.editor.vm.__sqHook) { E.editor.vm.__sqHook = 1; E.editor.vm.on('PROJECT_CHANGED', () => { if (BENCH) BENCH.dirty = true; }); }
   setTimeout(() => { if (BENCH) BENCH.dirty = false; }, 800);
   clearInterval(BENCH.timer); BENCH.timer = setInterval(() => autosave(false), 60000);
@@ -546,17 +566,21 @@ async function bench(ctx) {
 async function leave() { await autosave(true); stopBench(); showMap(); }
 function stopBench() { if (BENCH) clearInterval(BENCH.timer); BENCH = null; }
 async function autosave(force, final = false, title = '') {
-  if (!BENCH || !BENCH.unit || !E.editor.vm) return null;
-  if (!force && !BENCH.dirty) return null;
+  // 作品還沒載好之前絕對不存（不然會把上一關或空白的內容存進去）
+  const B = BENCH;
+  if (!B || !B.unit || !B.ready || !E.editor.vm) return null;
+  if (!force && !B.dirty) return null;
+  const unit = B.unit;
   try {
-    BENCH.savedEl.textContent = '存檔中…';
+    B.savedEl.textContent = '存檔中…';
     const blob = await E.saveBlob();
+    if (blob.size > 3.1e6) { clog('toobig', {unit, size: blob.size}); throw new Error('作品太大了（' + (blob.size / 1e6).toFixed(1) + ' MB），請刪掉一些很大的圖片或音效再存'); }
     const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-    const j = await api('work', {method: 'POST', query: '&unit=' + BENCH.unit, body: {sb3: b64, final, title, base: BENCH.ctx.fromOwn ? 'own' : 'start'}});
-    if (BENCH && BENCH.ctx) BENCH.ctx.fromOwn = true;
-    S.prog.works[BENCH.unit] = j.work; if (BENCH) { BENCH.dirty = false; BENCH.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'}); }
+    const j = await api('work', {method: 'POST', query: '&unit=' + unit, body: {sb3: b64, final, title, base: B.ctx.fromOwn ? 'own' : 'start'}});
+    B.ctx.fromOwn = true;
+    S.prog.works[unit] = j.work; B.dirty = false; B.savedEl.textContent = '✓ 已存檔 ' + new Date().toLocaleTimeString('zh-TW', {hour: '2-digit', minute: '2-digit'});
     return j.work;
-  } catch (e) { if (BENCH) BENCH.savedEl.textContent = '沒存到！'; toast('存檔失敗：' + e.message); return null; }
+  } catch (e) { clog('savefail', {unit, msg: e.message}); B.savedEl.textContent = '沒存到！'; toast('存檔失敗：' + e.message); return null; }
 }
 window.addEventListener('beforeunload', () => { if (BENCH && BENCH.dirty) autosave(true); });
 
